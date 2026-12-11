@@ -1,28 +1,49 @@
 package ru.tsyplakov.airlines.domain;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Setter
+@Entity
+@Table(name = "flights")
 public class Flight extends BaseEntity {
+
+    @Column(name = "flight_number", nullable = false, length = 10)
     private String flightNumber;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "departure_icao", nullable = false, length = 4)
     private String departureICAO;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "arrival_icao", nullable = false, length = 4)
     private String arrivalICAO;
-    private Instant departureTime; // время по UTC
-    private Instant arrivalTime; // время по UTC
+
+    @Column(name = "departure_time", nullable = false)
+    private Instant departureTime;
+
+    @Column(name = "arrival_time", nullable = false)
+    private Instant arrivalTime;
+
+    @Column(nullable = false)
     private int capacity;
 
+    protected Flight() {}
+
     public Flight(
-            Long id,
             String flightNumber,
             String departureICAO,
             String arrivalICAO,
             Instant departureTime,
             Instant arrivalTime,
             int capacity) {
-        super(id);
         this.flightNumber = flightNumber;
         this.departureICAO = departureICAO;
         this.arrivalICAO = arrivalICAO;

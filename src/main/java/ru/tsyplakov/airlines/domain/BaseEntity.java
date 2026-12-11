@@ -1,13 +1,18 @@
 package ru.tsyplakov.airlines.domain;
 
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.MappedSuperclass;
 import lombok.Getter;
 
 @Getter
+@MappedSuperclass
 public abstract class BaseEntity {
 
-    private final Long id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-    public BaseEntity(Long id) {
-        this.id = id;
-    }
+    protected BaseEntity() {}
 }
