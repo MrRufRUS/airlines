@@ -9,8 +9,8 @@ import ru.tsyplakov.airlines.dto.user.UserUpdateRequest;
 
 @Component
 public class UserMapper implements ToResponseMapper<User, UserResponse> {
-    public User toEntity(Long id, UserCreateRequest request, String passwordHash) {
-        return new User(id, request.fullName(), request.email(), passwordHash, UserRole.PASSENGER);
+    public User toEntity(UserCreateRequest request, String passwordHash) {
+        return new User(request.fullName(), request.email(), passwordHash, UserRole.PASSENGER);
     }
 
     @Override

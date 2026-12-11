@@ -17,8 +17,7 @@ public class FlightService extends BaseService<Flight, FlightResponse, FlightMap
     }
 
     public FlightResponse create(FlightCreateRequest request) {
-        Long id = repository.getNextId();
-        Flight flight = mapper.toEntity(id, request);
+        Flight flight = mapper.toEntity(request);
         repository.create(flight);
         return mapper.toResponse(flight);
     }

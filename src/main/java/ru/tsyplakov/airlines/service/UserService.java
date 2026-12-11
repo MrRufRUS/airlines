@@ -22,9 +22,8 @@ public class UserService extends BaseService<User, UserResponse, UserMapper> {
     }
 
     public UserResponse create(UserCreateRequest request) {
-        Long id = repository.getNextId();
         String passwordHash = passwordEncoder.encode(request.password());
-        User user = mapper.toEntity(id, request, passwordHash);
+        User user = mapper.toEntity(request, passwordHash);
         repository.create(user);
         return mapper.toResponse(user);
     }

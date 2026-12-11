@@ -31,7 +31,6 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
     }
 
     public BookingResponse create(BookingCreateRequest request) {
-        Long id = repository.getNextId();
         Flight flight = flightRepository.getById(request.flightId());
         User user = userRepository.getById(request.userId());
         if (flight == null) {
@@ -51,7 +50,7 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
                     "Not enough seats available for flight with id: " + request.flightId());
         }
 
-        Booking booking = mapper.toEntity(id, request);
+        Booking booking = mapper.toEntity(request);
         repository.create(booking);
         return mapper.toResponse(booking);
     }

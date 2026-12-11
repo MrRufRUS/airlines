@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import ru.tsyplakov.airlines.domain.BaseEntity;
 
+@Deprecated
 public abstract class BaseRepository<T extends BaseEntity> {
 
     private final Map<Long, T> repository = new ConcurrentHashMap<>();

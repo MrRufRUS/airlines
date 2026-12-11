@@ -9,9 +9,8 @@ import ru.tsyplakov.airlines.dto.flight.FlightUpdateRequest;
 @Component
 public class FlightMapper implements ToResponseMapper<Flight, FlightResponse> {
 
-    public Flight toEntity(Long id, FlightCreateRequest flightCreateRequest) {
+    public Flight toEntity(FlightCreateRequest flightCreateRequest) {
         return new Flight(
-                id,
                 flightCreateRequest.flightNumber(),
                 flightCreateRequest.departureICAO(),
                 flightCreateRequest.arrivalICAO(),

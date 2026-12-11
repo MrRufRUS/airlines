@@ -1,7 +1,6 @@
 package ru.tsyplakov.airlines.repository;
 
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 import ru.tsyplakov.airlines.domain.User;
 
-@Repository
-public class UserRepository extends BaseRepository<User> {}
+public interface UserRepository extends JpaRepository<User, Long> {}

@@ -1,7 +1,9 @@
 package ru.tsyplakov.airlines.repository;
 
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 import ru.tsyplakov.airlines.domain.Booking;
 
-@Repository
-public class BookingRepository extends BaseRepository<Booking> {}
+public interface BookingRepository extends JpaRepository<Booking, Long> {
+
+    long countByFlightId(Long flightId);
+}

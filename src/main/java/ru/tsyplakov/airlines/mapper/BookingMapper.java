@@ -9,9 +9,8 @@ import ru.tsyplakov.airlines.dto.booking.BookingUpdateRequest;
 @Component
 public class BookingMapper implements ToResponseMapper<Booking, BookingResponse> {
 
-    public Booking toEntity(Long id, BookingCreateRequest bookingCreateRequest) {
+    public Booking toEntity(BookingCreateRequest bookingCreateRequest) {
         return new Booking(
-                id,
                 bookingCreateRequest.userId(),
                 bookingCreateRequest.flightId(),
                 bookingCreateRequest.seatNumber(),
@@ -41,6 +40,9 @@ public class BookingMapper implements ToResponseMapper<Booking, BookingResponse>
         }
         if (bookingUpdateRequest.price() != null) {
             booking.setPrice(bookingUpdateRequest.price());
+        }
+        if (bookingUpdateRequest.status() != null) {
+            booking.setBookingStatus(bookingUpdateRequest.status());
         }
         return booking;
     }
