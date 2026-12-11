@@ -1,5 +1,7 @@
 package ru.tsyplakov.airlines.service;
 
+import java.util.regex.Pattern;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -7,10 +9,14 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.transaction.annotation.Transactional;
 import ru.tsyplakov.airlines.domain.BaseEntity;
+import ru.tsyplakov.airlines.exception.InvalidSortException;
 import ru.tsyplakov.airlines.exception.NotFoundException;
 import ru.tsyplakov.airlines.mapper.ToResponseMapper;
 
 public abstract class BaseService<T extends BaseEntity, R, M extends ToResponseMapper<T, R>> {
+
+    private static final Pattern SORT_PROPERTY =
+            Pattern.compile("[a-zA-Z][a-zA-Z0-9]*(\\.[a-zA-Z][a-zA-Z0-9]*)*");
 
     protected final JpaRepository<T, Long> repository;
     protected final M mapper;
@@ -28,11 +34,22 @@ public abstract class BaseService<T extends BaseEntity, R, M extends ToResponseM
     @Transactional(readOnly = true)
     public Page<R> getAll(Pageable pageable) {
         Sort sort = pageable.getSort();
+        for (Sort.Order order : sort) {
+            if (!SORT_PROPERTY.matcher(order.getProperty()).matches()) {
+                throw new InvalidSortException(order.getProperty());
+            }
+        }
         if (sort.getOrderFor("id") == null) {
             pageable = PageRequest.of(
                     pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id")));
         }
-        return repository.findAll(pageable).map(mapper::toResponse);
+        Page<T> page;
+        try {
+            page = repository.findAll(pageable);
+        } catch (PropertyReferenceException ex) {
+            throw new InvalidSortException(ex.getPropertyName());
+        }
+        return page.map(mapper::toResponse);
     }
 
     @Transactional
