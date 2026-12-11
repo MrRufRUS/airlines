@@ -4,6 +4,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -20,12 +23,14 @@ import org.hibernate.type.SqlTypes;
 public class Booking extends BaseEntity {
 
     @Setter(AccessLevel.NONE)
-    @Column(name = "user_id", nullable = false, updatable = false)
-    private Long userId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false, updatable = false)
+    private User user;
 
     @Setter(AccessLevel.NONE)
-    @Column(name = "flight_id", nullable = false, updatable = false)
-    private Long flightId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "flight_id", nullable = false, updatable = false)
+    private Flight flight;
 
     @Column(name = "seat_number", nullable = false, length = 5)
     private String seatNumber;
@@ -49,13 +54,13 @@ public class Booking extends BaseEntity {
     protected Booking() {}
 
     public Booking(
-            Long userId,
-            Long flightId,
+            User user,
+            Flight flight,
             String seatNumber,
             ServiceClass serviceClass,
             BigDecimal price) {
-        this.userId = userId;
-        this.flightId = flightId;
+        this.user = user;
+        this.flight = flight;
         this.seatNumber = seatNumber;
         this.serviceClass = serviceClass;
         this.price = price;

@@ -3,7 +3,9 @@ package ru.tsyplakov.airlines.domain;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -35,6 +37,15 @@ public class Flight extends BaseEntity {
     @Column(nullable = false)
     private int capacity;
 
+    @Setter(AccessLevel.NONE)
+    @Column(name = "booked_seats", nullable = false)
+    private int bookedSeats;
+
+    @Setter(AccessLevel.NONE)
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     protected Flight() {}
 
     public Flight(
@@ -50,5 +61,13 @@ public class Flight extends BaseEntity {
         this.departureTime = departureTime;
         this.arrivalTime = arrivalTime;
         this.capacity = capacity;
+    }
+
+    public void reserveSeat() {
+        bookedSeats++;
+    }
+
+    public void releaseSeat() {
+        bookedSeats--;
     }
 }

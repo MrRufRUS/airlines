@@ -1,7 +1,9 @@
 package ru.tsyplakov.airlines.controller;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
@@ -10,6 +12,20 @@ import ru.tsyplakov.airlines.exception.TooLateBookingException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ProblemDetail handleOptimisticLockFailure() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT, "The flight was changed by another request. Retry the operation.");
+        problem.setTitle("Concurrent Flight Update");
+        return problem;
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail handleDataIntegrityViolation() {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT, "The operation conflicts with existing data.");
+    }
+
     @ExceptionHandler(NotFoundException.class)
     public ProblemDetail handleNotFoundException(NotFoundException ex) {
         ProblemDetail problemDetail =

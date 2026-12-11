@@ -1,6 +1,8 @@
 package ru.tsyplakov.airlines.service;
 
+import java.time.Instant;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import ru.tsyplakov.airlines.domain.Booking;
 import ru.tsyplakov.airlines.domain.Flight;
 import ru.tsyplakov.airlines.domain.User;
@@ -30,38 +32,36 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
         this.userRepository = userRepository;
     }
 
+    @Transactional
     public BookingResponse create(BookingCreateRequest request) {
-        Flight flight = flightRepository.getById(request.flightId());
-        User user = userRepository.getById(request.userId());
-        if (flight == null) {
-            throw new NotFoundException("Flight with id: " + request.flightId() + " not found");
-        }
-        if (user == null) {
-            throw new NotFoundException("User with id: " + request.userId() + " not found");
-        }
-        if (flight.getDepartureTime().isBefore(java.time.Instant.now())) {
+        Flight flight = flightRepository.findById(request.flightId())
+                .orElseThrow(() -> new NotFoundException(
+                        "Flight with id: " + request.flightId() + " not found"));
+        User user = userRepository.findById(request.userId())
+                .orElseThrow(() -> new NotFoundException(
+                        "User with id: " + request.userId() + " not found"));
+        if (!flight.getDepartureTime().isAfter(Instant.now())) {
             throw new TooLateBookingException("Cannot book a flight that has already departed");
         }
-        if (getAll().stream()
-                        .filter(booking -> booking.flightId().equals(request.flightId()))
-                        .count()
-                >= flight.getCapacity()) {
+        if (flight.getBookedSeats() >= flight.getCapacity()) {
             throw new NotEnoughSeatsException(
                     "Not enough seats available for flight with id: " + request.flightId());
         }
 
-        Booking booking = mapper.toEntity(request);
-        repository.create(booking);
-        return mapper.toResponse(booking);
+        flight.reserveSeat();
+        return mapper.toResponse(repository.saveAndFlush(mapper.toEntity(request, user, flight)));
     }
 
+    @Transactional
     public BookingResponse update(Long id, BookingUpdateRequest request) {
-        Booking bookingForUpdate = repository.getById(id);
-        if (bookingForUpdate == null) {
-            throw new NotFoundException("Entity with id: " + id + " not found");
-        }
-        Booking updatedBooking = mapper.updateEntity(bookingForUpdate, request);
-        repository.update(updatedBooking);
-        return mapper.toResponse(updatedBooking);
+        return mapper.toResponse(mapper.updateEntity(findEntityById(id), request));
+    }
+
+    @Override
+    @Transactional
+    public void delete(Long id) {
+        Booking booking = findEntityById(id);
+        booking.getFlight().releaseSeat();
+        repository.delete(booking);
     }
 }

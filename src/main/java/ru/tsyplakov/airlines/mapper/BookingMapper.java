@@ -2,6 +2,8 @@ package ru.tsyplakov.airlines.mapper;
 
 import org.springframework.stereotype.Component;
 import ru.tsyplakov.airlines.domain.Booking;
+import ru.tsyplakov.airlines.domain.Flight;
+import ru.tsyplakov.airlines.domain.User;
 import ru.tsyplakov.airlines.dto.booking.BookingCreateRequest;
 import ru.tsyplakov.airlines.dto.booking.BookingResponse;
 import ru.tsyplakov.airlines.dto.booking.BookingUpdateRequest;
@@ -9,10 +11,10 @@ import ru.tsyplakov.airlines.dto.booking.BookingUpdateRequest;
 @Component
 public class BookingMapper implements ToResponseMapper<Booking, BookingResponse> {
 
-    public Booking toEntity(BookingCreateRequest bookingCreateRequest) {
+    public Booking toEntity(BookingCreateRequest bookingCreateRequest, User user, Flight flight) {
         return new Booking(
-                bookingCreateRequest.userId(),
-                bookingCreateRequest.flightId(),
+                user,
+                flight,
                 bookingCreateRequest.seatNumber(),
                 bookingCreateRequest.serviceClass(),
                 bookingCreateRequest.price());
@@ -22,8 +24,8 @@ public class BookingMapper implements ToResponseMapper<Booking, BookingResponse>
     public BookingResponse toResponse(Booking entity) {
         return new BookingResponse(
                 entity.getId(),
-                entity.getUserId(),
-                entity.getFlightId(),
+                entity.getUser().getId(),
+                entity.getFlight().getId(),
                 entity.getSeatNumber(),
                 entity.getServiceClass(),
                 entity.getPrice(),

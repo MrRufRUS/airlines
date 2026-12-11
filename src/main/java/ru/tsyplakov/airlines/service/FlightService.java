@@ -1,11 +1,12 @@
 package ru.tsyplakov.airlines.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import ru.tsyplakov.airlines.domain.Flight;
 import ru.tsyplakov.airlines.dto.flight.FlightCreateRequest;
 import ru.tsyplakov.airlines.dto.flight.FlightResponse;
 import ru.tsyplakov.airlines.dto.flight.FlightUpdateRequest;
-import ru.tsyplakov.airlines.exception.NotFoundException;
+import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
 import ru.tsyplakov.airlines.mapper.FlightMapper;
 import ru.tsyplakov.airlines.repository.FlightRepository;
 
@@ -16,19 +17,17 @@ public class FlightService extends BaseService<Flight, FlightResponse, FlightMap
         super(flightRepository, flightMapper);
     }
 
+    @Transactional
     public FlightResponse create(FlightCreateRequest request) {
-        Flight flight = mapper.toEntity(request);
-        repository.create(flight);
-        return mapper.toResponse(flight);
+        return mapper.toResponse(repository.save(mapper.toEntity(request)));
     }
 
+    @Transactional
     public FlightResponse update(Long id, FlightUpdateRequest request) {
-        Flight flightForUpdate = repository.getById(id);
-        if (flightForUpdate == null) {
-            throw new NotFoundException("Entity with id: " + id + " not found");
+        Flight flight = findEntityById(id);
+        if (request.capacity() != null && request.capacity() < flight.getBookedSeats()) {
+            throw new NotEnoughSeatsException("Capacity cannot be lower than the number of bookings");
         }
-        Flight updatedFlight = mapper.updateEntity(flightForUpdate, request);
-        repository.update(updatedFlight);
-        return mapper.toResponse(updatedFlight);
+        return mapper.toResponse(mapper.updateEntity(flight, request));
     }
 }
