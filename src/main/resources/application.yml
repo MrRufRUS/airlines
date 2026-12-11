@@ -12,6 +12,10 @@ spring:
     url: "jdbc:postgresql://localhost:${DB_PORT:5433}/app"
     username: app
     password: ${DB_PASSWORD:app}
+  data:
+    web:
+      pageable:
+        max-page-size: 100
   jpa:
     hibernate:
       ddl-auto: validate

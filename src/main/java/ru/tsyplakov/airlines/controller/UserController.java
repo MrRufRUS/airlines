@@ -2,9 +2,11 @@ package ru.tsyplakov.airlines.controller;
 
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.List;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import ru.tsyplakov.airlines.dto.PageResponse;
 import ru.tsyplakov.airlines.dto.user.UserCreateRequest;
 import ru.tsyplakov.airlines.dto.user.UserResponse;
 import ru.tsyplakov.airlines.dto.user.UserUpdateRequest;
@@ -20,8 +22,9 @@ public class UserController {
     }
 
     @GetMapping
-    public ResponseEntity<List<UserResponse>> getUsers() {
-        return ResponseEntity.ok(service.getAll());
+    public ResponseEntity<PageResponse<UserResponse>> getUsers(
+            @PageableDefault(size = 20, sort = "id") Pageable pageable) {
+        return ResponseEntity.ok(PageResponse.from(service.getAll(pageable)));
     }
 
     @GetMapping("/{id}")

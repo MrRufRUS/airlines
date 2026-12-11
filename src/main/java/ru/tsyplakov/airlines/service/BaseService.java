@@ -1,6 +1,5 @@
 package ru.tsyplakov.airlines.service;
 
-import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -24,11 +23,6 @@ public abstract class BaseService<T extends BaseEntity, R, M extends ToResponseM
     @Transactional(readOnly = true)
     public R getById(Long id) {
         return mapper.toResponse(findEntityById(id));
-    }
-
-    @Transactional(readOnly = true)
-    public List<R> getAll() {
-        return getAll(Pageable.ofSize(Integer.MAX_VALUE)).getContent();
     }
 
     @Transactional(readOnly = true)
