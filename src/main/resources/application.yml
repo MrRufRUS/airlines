@@ -1,6 +1,4 @@
 spring:
-  config:
-    import: "optional:file:./.env[.properties]"
   application:
     name: airlines
   profiles:
@@ -8,10 +6,6 @@ spring:
   mvc:
     problemdetails:
       enabled: true
-  datasource:
-    url: "jdbc:postgresql://localhost:${DB_PORT:5433}/app"
-    username: app
-    password: ${DB_PASSWORD:app}
   data:
     web:
       pageable:
@@ -20,10 +14,9 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
-
-logging:
-  level:
-    org.hibernate.SQL: debug
+app:
+  booking:
+    min-lead-minutes: 0
 
 springdoc:
   swagger-ui:
