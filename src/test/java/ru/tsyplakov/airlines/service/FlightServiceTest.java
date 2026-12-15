@@ -23,8 +23,14 @@ class FlightServiceTest {
     void rejectsFlightWhenArrivalPrecedesDeparture() {
         var service = new FlightService(flightRepository, new FlightMapper());
         Instant departure = Instant.now().plus(1, ChronoUnit.DAYS);
-        var request = new FlightCreateRequest(
-                "SU12", "UUEE", "ULLI", departure, departure.minus(1, ChronoUnit.HOURS), 180);
+        var request =
+                new FlightCreateRequest(
+                        "SU12",
+                        "UUEE",
+                        "ULLI",
+                        departure,
+                        departure.minus(1, ChronoUnit.HOURS),
+                        180);
 
         assertThrows(InvalidFlightScheduleException.class, () -> service.create(request));
 

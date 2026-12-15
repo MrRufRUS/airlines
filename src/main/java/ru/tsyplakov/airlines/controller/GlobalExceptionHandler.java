@@ -26,8 +26,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ProblemDetail handleOptimisticLockFailure() {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.CONFLICT, "The flight or booking was changed by another request. Retry the operation.");
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(
+                        HttpStatus.CONFLICT,
+                        "The flight or booking was changed by another request. Retry the operation.");
         problem.setTitle("Concurrent Update");
         return problem;
     }

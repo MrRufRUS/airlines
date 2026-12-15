@@ -33,8 +33,7 @@ import ru.tsyplakov.airlines.service.UserService;
 @Testcontainers
 class AirlinesApplicationTests {
 
-    @Container
-    @ServiceConnection
+    @Container @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
 
     @Autowired private BookingService bookingService;
@@ -44,15 +43,31 @@ class AirlinesApplicationTests {
 
     @Test
     void rollsBackDuplicateBookingAndAllowsRebookingAfterCancellation() {
-        var user = userService.create(new UserCreateRequest(
-                "TEST PASSENGER", UUID.randomUUID() + "@example.com", "TestPassword123!"));
+        var user =
+                userService.create(
+                        new UserCreateRequest(
+                                "TEST PASSENGER",
+                                UUID.randomUUID() + "@example.com",
+                                "TestPassword123!"));
 
         Instant departure = Instant.now().plus(7, ChronoUnit.DAYS);
-        var flight = flightService.create(new FlightCreateRequest(
-                "LAB4", "UUEE", "ULLI", departure, departure.plus(2, ChronoUnit.HOURS), 2));
+        var flight =
+                flightService.create(
+                        new FlightCreateRequest(
+                                "LAB4",
+                                "UUEE",
+                                "ULLI",
+                                departure,
+                                departure.plus(2, ChronoUnit.HOURS),
+                                2));
 
-        var request = new BookingCreateRequest(
-                user.id(), flight.id(), "12A", ServiceClass.ECONOMY, new BigDecimal("1500.00"));
+        var request =
+                new BookingCreateRequest(
+                        user.id(),
+                        flight.id(),
+                        "12A",
+                        ServiceClass.ECONOMY,
+                        new BigDecimal("1500.00"));
 
         var firstBooking = bookingService.create(request);
         assertEquals(1, bookedSeats(flight.id()));
@@ -61,7 +76,8 @@ class AirlinesApplicationTests {
         assertEquals(1, bookedSeats(flight.id()));
 
         var cancel = new BookingUpdateRequest(null, null, null, BookingStatus.CANCELLED);
-        assertEquals(BookingStatus.CANCELLED, bookingService.update(firstBooking.id(), cancel).status());
+        assertEquals(
+                BookingStatus.CANCELLED, bookingService.update(firstBooking.id(), cancel).status());
         assertEquals(0, bookedSeats(flight.id()));
 
         var secondBooking = bookingService.create(request);

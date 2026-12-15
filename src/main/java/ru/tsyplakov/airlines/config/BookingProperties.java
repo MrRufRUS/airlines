@@ -6,7 +6,4 @@ import org.springframework.validation.annotation.Validated;
 
 @Validated
 @ConfigurationProperties(prefix = "app.booking")
-public record BookingProperties(
-        @PositiveOrZero int minLeadMinutes
-) {
-}
+public record BookingProperties(@PositiveOrZero int minLeadMinutes) {}

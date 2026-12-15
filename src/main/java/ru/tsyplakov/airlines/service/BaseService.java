@@ -40,8 +40,11 @@ public abstract class BaseService<T extends BaseEntity, R, M extends ToResponseM
             }
         }
         if (sort.getOrderFor("id") == null) {
-            pageable = PageRequest.of(
-                    pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id")));
+            pageable =
+                    PageRequest.of(
+                            pageable.getPageNumber(),
+                            pageable.getPageSize(),
+                            sort.and(Sort.by("id")));
         }
         Page<T> page;
         try {
@@ -58,7 +61,8 @@ public abstract class BaseService<T extends BaseEntity, R, M extends ToResponseM
     }
 
     protected T findEntityById(Long id) {
-        return repository.findById(id)
+        return repository
+                .findById(id)
                 .orElseThrow(() -> new NotFoundException("Entity with id: " + id + " not found"));
     }
 }

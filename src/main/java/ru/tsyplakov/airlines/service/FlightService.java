@@ -29,7 +29,8 @@ public class FlightService extends BaseService<Flight, FlightResponse, FlightMap
     public FlightResponse update(Long id, FlightUpdateRequest request) {
         Flight flight = findEntityById(id);
         if (request.capacity() != null && request.capacity() < flight.getBookedSeats()) {
-            throw new NotEnoughSeatsException("Capacity cannot be lower than the number of bookings");
+            throw new NotEnoughSeatsException(
+                    "Capacity cannot be lower than the number of bookings");
         }
         mapper.updateEntity(flight, request);
         validateSchedule(flight);

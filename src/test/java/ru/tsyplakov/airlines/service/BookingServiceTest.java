@@ -50,12 +50,13 @@ class BookingServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new BookingService(
-                bookingRepository,
-                new BookingMapper(),
-                flightRepository,
-                userRepository,
-                new BookingProperties(30));
+        service =
+                new BookingService(
+                        bookingRepository,
+                        new BookingMapper(),
+                        flightRepository,
+                        userRepository,
+                        new BookingProperties(30));
 
         flight = flightDepartingAt(Instant.now().plus(1, ChronoUnit.DAYS));
         user = new User("TEST USER", "test@example.com", "test-hash", UserRole.PASSENGER);

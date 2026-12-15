@@ -2,7 +2,6 @@ package ru.tsyplakov.airlines.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.tsyplakov.airlines.config.BookingProperties;
@@ -41,12 +40,24 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
 
     @Transactional
     public BookingResponse create(BookingCreateRequest request) {
-        Flight flight = flightRepository.findById(request.flightId())
-                .orElseThrow(() -> new NotFoundException(
-                        "Flight with id: " + request.flightId() + " not found"));
-        User user = userRepository.findById(request.userId())
-                .orElseThrow(() -> new NotFoundException(
-                        "User with id: " + request.userId() + " not found"));
+        Flight flight =
+                flightRepository
+                        .findById(request.flightId())
+                        .orElseThrow(
+                                () ->
+                                        new NotFoundException(
+                                                "Flight with id: "
+                                                        + request.flightId()
+                                                        + " not found"));
+        User user =
+                userRepository
+                        .findById(request.userId())
+                        .orElseThrow(
+                                () ->
+                                        new NotFoundException(
+                                                "User with id: "
+                                                        + request.userId()
+                                                        + " not found"));
         reserveSeat(flight);
         return mapper.toResponse(repository.saveAndFlush(mapper.toEntity(request, user, flight)));
     }
@@ -57,7 +68,9 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
         boolean wasCancelled = booking.getBookingStatus() == BookingStatus.CANCELLED;
         if (request.status() == BookingStatus.CANCELLED && !wasCancelled) {
             booking.getFlight().releaseSeat();
-        } else if (request.status() != null && request.status() != BookingStatus.CANCELLED && wasCancelled) {
+        } else if (request.status() != null
+                && request.status() != BookingStatus.CANCELLED
+                && wasCancelled) {
             reserveSeat(booking.getFlight());
         }
         return mapper.toResponse(mapper.updateEntity(booking, request));
@@ -74,8 +87,9 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
     }
 
     private void reserveSeat(Flight flight) {
-        Instant bookingClosesAt = flight.getDepartureTime()
-                .minus(bookingProperties.minLeadMinutes(), ChronoUnit.MINUTES);
+        Instant bookingClosesAt =
+                flight.getDepartureTime()
+                        .minus(bookingProperties.minLeadMinutes(), ChronoUnit.MINUTES);
         if (!Instant.now().isBefore(bookingClosesAt)) {
             throw new TooLateBookingException("Booking for this flight is closed");
         }
