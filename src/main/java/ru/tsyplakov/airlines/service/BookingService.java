@@ -1,8 +1,11 @@
 package ru.tsyplakov.airlines.service;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.tsyplakov.airlines.config.BookingProperties;
 import ru.tsyplakov.airlines.domain.Booking;
 import ru.tsyplakov.airlines.domain.BookingStatus;
 import ru.tsyplakov.airlines.domain.Flight;
@@ -22,15 +25,18 @@ import ru.tsyplakov.airlines.repository.UserRepository;
 public class BookingService extends BaseService<Booking, BookingResponse, BookingMapper> {
     private final FlightRepository flightRepository;
     private final UserRepository userRepository;
+    private final BookingProperties bookingProperties;
 
     public BookingService(
             BookingRepository bookingRepository,
             BookingMapper bookingMapper,
             FlightRepository flightRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            BookingProperties bookingProperties) {
         super(bookingRepository, bookingMapper);
         this.flightRepository = flightRepository;
         this.userRepository = userRepository;
+        this.bookingProperties = bookingProperties;
     }
 
     @Transactional
@@ -68,8 +74,10 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
     }
 
     private void reserveSeat(Flight flight) {
-        if (!flight.getDepartureTime().isAfter(Instant.now())) {
-            throw new TooLateBookingException("Cannot book a flight that has already departed");
+        Instant bookingClosesAt = flight.getDepartureTime()
+                .minus(bookingProperties.minLeadMinutes(), ChronoUnit.MINUTES);
+        if (!Instant.now().isBefore(bookingClosesAt)) {
+            throw new TooLateBookingException("Booking for this flight is closed");
         }
         if (flight.getBookedSeats() >= flight.getCapacity()) {
             throw new NotEnoughSeatsException(
