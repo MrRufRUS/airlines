@@ -59,41 +59,63 @@ PostgreSQL хранит данные и генерирует идентифик�
 
 ## Запуск проекта
 
-**Требования:** JDK 25 и Docker с Compose.
+Для запуска приложения в контейнерах нужен Docker с Compose. Для локального запуска и тестов нужен JDK 25. На Windows с Docker в WSL выполняйте команды Docker и Gradle из терминала того же дистрибутива WSL.
 
-Для сборки используется Gradle Wrapper, поэтому отдельная установка Gradle не требуется.
+### Приложение и PostgreSQL через Compose
 
-В корне проекта создайте локальный `.env` с паролем и портом PostgreSQL.
+Создайте в корне проекта локальный файл `.env`.
 
 ```dotenv
 DB_PASSWORD=замените_своим_паролем
 DB_PORT=5433
+APP_LOGIN_PASSWORD_HASH='замените_хешем_bcrypt'
 ```
 
-Запустите базу и проверьте состояние контейнера.
+Чтобы получить хеш для входа в Swagger, выполните `htpasswd -nB user` и введите выбранный пароль. В Ubuntu утилита входит в пакет `apache2-utils`. Скопируйте в `APP_LOGIN_PASSWORD_HASH` часть вывода после `user:`, сохранив одинарные кавычки вокруг значения. Для входа используйте логин `user` и пароль, который вводили в `htpasswd`.
 
-```shell
-docker compose up -d postgres
-docker compose ps postgres
+```bash
+docker compose up --build -d
+docker compose ps
+curl -fsS http://127.0.0.1:8080/actuator/health
 ```
 
-Когда PostgreSQL готов принимать подключения, запустите приложение из корня проекта.
+Compose дожидается готовности PostgreSQL и запускает приложение с профилем `prod`. В сети Compose адрес базы — `postgres:5432`. С хоста база доступна на порту `DB_PORT`.
 
-### Windows
+[Swagger UI](http://127.0.0.1:8080/docs) откроется после входа. Actuator публикует `health`, `info` и `metrics`. При доступной базе `/actuator/health` возвращает `UP`. Для проверки остальных endpoint’ов передайте имя пользователя, и curl запросит пароль интерактивно.
+
+```bash
+curl -fsS --user user http://127.0.0.1:8080/actuator/info
+curl -fsS --user user http://127.0.0.1:8080/actuator/metrics
+```
+
+### Локальный запуск с профилем dev
+
+Поднимите PostgreSQL через `docker compose up -d postgres`. В IntelliJ IDEA укажите `dev` в поле **Active profiles** и корень проекта как рабочую директорию. Из Linux, macOS или WSL запустите приложение так:
+
+```bash
+SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun
+```
+
+В Windows PowerShell используйте:
 
 ```powershell
+$env:SPRING_PROFILES_ACTIVE = 'dev'
 .\gradlew.bat bootRun
 ```
 
-### Linux / macOS
+Профиль `dev` подключается к `localhost:5433` по умолчанию и включает SQL-логирование. В `prod` параметры подключения приходят из окружения, а бронирование закрывается за 30 минут до вылета.
+
+### Тесты и сборка
+
+Запускайте из корня проекта с JDK 25. Для интеграционного теста и полной сборки Docker должен быть доступен из того же терминала. Testcontainers создаёт собственную PostgreSQL 17, а Flyway подготавливает её автоматически. Интеграционный тест использует профиль `test`.
 
 ```bash
-./gradlew bootRun
+./gradlew test --tests '*ServiceTest'
+./gradlew test --tests '*AirlinesApplicationTests'
+./gradlew build
 ```
 
-После запуска приложение доступно по адресу:
-
-`http://localhost:8080`
+GitHub Actions запускает полную сборку с JDK 25 на Linux при push и pull request в `master` или `main`.
 
 ### Проверка REST API
 
@@ -114,6 +136,8 @@ Flyway заполняет пустую базу один раз. После пе
 Списки рейсов, пользователей и бронирований возвращают объект с полями `content`, `page`, `size` и `total`. Первая страница имеет номер 0. Размер страницы по умолчанию — 20, максимум — 100. `total` — количество записей во всей выборке.
 
 ### Проверка конфликта при бронировании
+
+Для отправки запросов на изменение из Swagger запустите приложение с профилем `dev`.
 
 1. В Swagger найдите ID существующего пользователя и будущего рейса со свободными местами.
 2. Откройте сеанс PostgreSQL командой `docker compose exec postgres psql -U app -d app`. На локальной базе выполните команды ниже, заменив `1` на ID выбранного рейса.
