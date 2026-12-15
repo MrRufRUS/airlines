@@ -1,8 +1,6 @@
 spring:
   application:
     name: airlines
-  profiles:
-    active: dev
   mvc:
     problemdetails:
       enabled: true
@@ -23,3 +21,12 @@ springdoc:
     path: /docs
   api-docs:
     path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics
+  endpoint:
+    health:
+      show-details: when_authorized
