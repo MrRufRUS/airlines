@@ -4,6 +4,7 @@ import java.time.Instant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.tsyplakov.airlines.domain.Booking;
+import ru.tsyplakov.airlines.domain.BookingStatus;
 import ru.tsyplakov.airlines.domain.Flight;
 import ru.tsyplakov.airlines.domain.User;
 import ru.tsyplakov.airlines.dto.booking.BookingCreateRequest;
@@ -40,28 +41,40 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
         User user = userRepository.findById(request.userId())
                 .orElseThrow(() -> new NotFoundException(
                         "User with id: " + request.userId() + " not found"));
-        if (!flight.getDepartureTime().isAfter(Instant.now())) {
-            throw new TooLateBookingException("Cannot book a flight that has already departed");
-        }
-        if (flight.getBookedSeats() >= flight.getCapacity()) {
-            throw new NotEnoughSeatsException(
-                    "Not enough seats available for flight with id: " + request.flightId());
-        }
-
-        flight.reserveSeat();
+        reserveSeat(flight);
         return mapper.toResponse(repository.saveAndFlush(mapper.toEntity(request, user, flight)));
     }
 
     @Transactional
     public BookingResponse update(Long id, BookingUpdateRequest request) {
-        return mapper.toResponse(mapper.updateEntity(findEntityById(id), request));
+        Booking booking = findEntityById(id);
+        boolean wasCancelled = booking.getBookingStatus() == BookingStatus.CANCELLED;
+        if (request.status() == BookingStatus.CANCELLED && !wasCancelled) {
+            booking.getFlight().releaseSeat();
+        } else if (request.status() != null && request.status() != BookingStatus.CANCELLED && wasCancelled) {
+            reserveSeat(booking.getFlight());
+        }
+        return mapper.toResponse(mapper.updateEntity(booking, request));
     }
 
     @Override
     @Transactional
     public void delete(Long id) {
         Booking booking = findEntityById(id);
-        booking.getFlight().releaseSeat();
+        if (booking.getBookingStatus() != BookingStatus.CANCELLED) {
+            booking.getFlight().releaseSeat();
+        }
         repository.delete(booking);
+    }
+
+    private void reserveSeat(Flight flight) {
+        if (!flight.getDepartureTime().isAfter(Instant.now())) {
+            throw new TooLateBookingException("Cannot book a flight that has already departed");
+        }
+        if (flight.getBookedSeats() >= flight.getCapacity()) {
+            throw new NotEnoughSeatsException(
+                    "Not enough seats available for flight with id: " + flight.getId());
+        }
+        flight.reserveSeat();
     }
 }

@@ -6,6 +6,7 @@ import ru.tsyplakov.airlines.domain.Flight;
 import ru.tsyplakov.airlines.dto.flight.FlightCreateRequest;
 import ru.tsyplakov.airlines.dto.flight.FlightResponse;
 import ru.tsyplakov.airlines.dto.flight.FlightUpdateRequest;
+import ru.tsyplakov.airlines.exception.InvalidFlightScheduleException;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
 import ru.tsyplakov.airlines.mapper.FlightMapper;
 import ru.tsyplakov.airlines.repository.FlightRepository;
@@ -19,7 +20,9 @@ public class FlightService extends BaseService<Flight, FlightResponse, FlightMap
 
     @Transactional
     public FlightResponse create(FlightCreateRequest request) {
-        return mapper.toResponse(repository.save(mapper.toEntity(request)));
+        Flight flight = mapper.toEntity(request);
+        validateSchedule(flight);
+        return mapper.toResponse(repository.save(flight));
     }
 
     @Transactional
@@ -28,6 +31,14 @@ public class FlightService extends BaseService<Flight, FlightResponse, FlightMap
         if (request.capacity() != null && request.capacity() < flight.getBookedSeats()) {
             throw new NotEnoughSeatsException("Capacity cannot be lower than the number of bookings");
         }
-        return mapper.toResponse(mapper.updateEntity(flight, request));
+        mapper.updateEntity(flight, request);
+        validateSchedule(flight);
+        return mapper.toResponse(flight);
+    }
+
+    private void validateSchedule(Flight flight) {
+        if (!flight.getArrivalTime().isAfter(flight.getDepartureTime())) {
+            throw new InvalidFlightScheduleException();
+        }
     }
 }

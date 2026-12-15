@@ -7,6 +7,6 @@ public record FlightUpdateRequest(
         @Size(max = 10) @Pattern(regexp = "(?s).*\\S.*") String flightNumber,
         @Pattern(regexp = "[A-Z]{4}") String departureICAO,
         @Pattern(regexp = "[A-Z]{4}") String arrivalICAO,
-        Instant departureTime,
-        Instant arrivalTime,
+        @Future Instant departureTime,
+        @Future Instant arrivalTime,
         @Positive Integer capacity) {}

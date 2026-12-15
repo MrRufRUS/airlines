@@ -6,6 +6,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ru.tsyplakov.airlines.exception.InvalidFlightScheduleException;
 import ru.tsyplakov.airlines.exception.InvalidSortException;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
 import ru.tsyplakov.airlines.exception.NotFoundException;
@@ -13,6 +14,11 @@ import ru.tsyplakov.airlines.exception.TooLateBookingException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(InvalidFlightScheduleException.class)
+    public ProblemDetail handleInvalidFlightSchedule(InvalidFlightScheduleException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
     @ExceptionHandler(InvalidSortException.class)
     public ProblemDetail handleInvalidSort(InvalidSortException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
@@ -21,8 +27,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ProblemDetail handleOptimisticLockFailure() {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.CONFLICT, "The flight was changed by another request. Retry the operation.");
-        problem.setTitle("Concurrent Flight Update");
+                HttpStatus.CONFLICT, "The flight or booking was changed by another request. Retry the operation.");
+        problem.setTitle("Concurrent Update");
         return problem;
     }
 
