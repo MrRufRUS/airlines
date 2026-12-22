@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -19,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import ru.tsyplakov.airlines.config.BookingProperties;
 import ru.tsyplakov.airlines.domain.Booking;
 import ru.tsyplakov.airlines.domain.BookingStatus;
+import ru.tsyplakov.airlines.domain.BookingStrategy;
 import ru.tsyplakov.airlines.domain.Flight;
 import ru.tsyplakov.airlines.domain.ServiceClass;
 import ru.tsyplakov.airlines.domain.User;
@@ -43,6 +45,7 @@ class BookingServiceTest {
     @Mock private BookingRepository bookingRepository;
     @Mock private FlightRepository flightRepository;
     @Mock private UserRepository userRepository;
+    @Mock private EntityManager entityManager;
 
     private BookingService service;
     private Flight flight;
@@ -56,7 +59,8 @@ class BookingServiceTest {
                         new BookingMapper(),
                         flightRepository,
                         userRepository,
-                        new BookingProperties(30));
+                        new BookingProperties(30, BookingStrategy.PESSIMISTIC),
+                        entityManager);
 
         flight = flightDepartingAt(Instant.now().plus(1, ChronoUnit.DAYS));
         user = new User("TEST USER", "test@example.com", "test-hash", UserRole.PASSENGER);
@@ -114,7 +118,9 @@ class BookingServiceTest {
     }
 
     private void stubUserAndFlight(Flight availableFlight) {
-        when(flightRepository.findById(FLIGHT_ID)).thenReturn(Optional.of(availableFlight));
+        when(flightRepository.findByIdForUpdate(FLIGHT_ID))
+                .thenReturn(Optional.of(availableFlight));
+
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
     }
 

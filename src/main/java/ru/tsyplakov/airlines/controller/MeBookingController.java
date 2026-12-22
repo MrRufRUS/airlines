@@ -2,6 +2,7 @@ package ru.tsyplakov.airlines.controller;
 
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.UUID;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -13,15 +14,19 @@ import org.springframework.web.bind.annotation.*;
 import ru.tsyplakov.airlines.dto.PageResponse;
 import ru.tsyplakov.airlines.dto.booking.*;
 import ru.tsyplakov.airlines.service.BookingService;
+import ru.tsyplakov.airlines.service.IdempotencyService;
 
 @RestController
 @RequestMapping("/api/v1/me/bookings")
 public class MeBookingController {
 
     private final BookingService service;
+    private final IdempotencyService idempotencyService;
 
-    public MeBookingController(BookingService service) {
+    public MeBookingController(BookingService service, IdempotencyService idempotencyService) {
+
         this.service = service;
+        this.idempotencyService = idempotencyService;
     }
 
     @GetMapping
@@ -33,12 +38,15 @@ public class MeBookingController {
 
     @PostMapping
     public ResponseEntity<BookingResponse> create(
-            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody MyBookingCreateRequest request) {
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody MyBookingCreateRequest request) {
 
-        var response = service.createOwn(userId(jwt), request);
+        var result = idempotencyService.createBooking(userId(jwt), key, request);
 
-        return ResponseEntity.created(URI.create("/api/v1/me/bookings/" + response.id()))
-                .body(response);
+        URI location = URI.create("/api/v1/me/bookings/" + result.body().id());
+
+        return ResponseEntity.status(result.status()).location(location).body(result.body());
     }
 
     @GetMapping("/{id}")

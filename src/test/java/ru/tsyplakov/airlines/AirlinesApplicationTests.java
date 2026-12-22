@@ -160,6 +160,7 @@ class AirlinesApplicationTests {
                 mockMvc.perform(
                                 post("/api/v1/me/bookings")
                                         .header(HttpHeaders.AUTHORIZATION, ownerToken)
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(json(booking)))
                         .andExpect(status().isCreated())

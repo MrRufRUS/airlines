@@ -23,6 +23,7 @@ spring:
 app:
   booking:
     min-lead-minutes: 0
+    strategy: PESSIMISTIC
   jwt:
     secret: "${JWT_SECRET}"
     ttl: 1h

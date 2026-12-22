@@ -2,12 +2,14 @@ package ru.tsyplakov.airlines.controller;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ru.tsyplakov.airlines.exception.IdempotencyConflictException;
 import ru.tsyplakov.airlines.exception.InvalidFlightScheduleException;
 import ru.tsyplakov.airlines.exception.InvalidSortException;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
@@ -78,5 +80,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ProblemDetail handleIdempotencyConflict(IdempotencyConflictException ex) {
+
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(422), ex.getMessage());
+
+        problem.setTitle("Idempotency Key Conflict");
+
+        return problem;
     }
 }

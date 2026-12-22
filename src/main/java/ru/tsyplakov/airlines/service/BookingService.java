@@ -1,5 +1,6 @@
 package ru.tsyplakov.airlines.service;
 
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.data.domain.Page;
@@ -30,31 +31,26 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
     private final UserRepository userRepository;
     private final BookingProperties bookingProperties;
     private final BookingRepository bookingRepository;
+    private final EntityManager entityManager;
 
     public BookingService(
             BookingRepository bookingRepository,
             BookingMapper bookingMapper,
             FlightRepository flightRepository,
             UserRepository userRepository,
-            BookingProperties bookingProperties) {
+            BookingProperties bookingProperties,
+            EntityManager entityManager) {
         super(bookingRepository, bookingMapper);
         this.flightRepository = flightRepository;
         this.userRepository = userRepository;
         this.bookingProperties = bookingProperties;
         this.bookingRepository = bookingRepository;
+        this.entityManager = entityManager;
     }
 
     @Transactional
     public BookingResponse create(BookingCreateRequest request) {
-        Flight flight =
-                flightRepository
-                        .findById(request.flightId())
-                        .orElseThrow(
-                                () ->
-                                        new NotFoundException(
-                                                "Flight with id: "
-                                                        + request.flightId()
-                                                        + " not found"));
+
         User user =
                 userRepository
                         .findById(request.userId())
@@ -64,21 +60,32 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
                                                 "User with id: "
                                                         + request.userId()
                                                         + " not found"));
-        reserveSeat(flight);
-        return mapper.toResponse(repository.saveAndFlush(mapper.toEntity(request, user, flight)));
+
+        Flight flight = reserveSeat(request.flightId());
+
+        Booking booking = mapper.toEntity(request, user, flight);
+
+        return mapper.toResponse(repository.saveAndFlush(booking));
     }
 
     @Transactional
     public BookingResponse update(Long id, BookingUpdateRequest request) {
+
         Booking booking = findEntityById(id);
+
         boolean wasCancelled = booking.getBookingStatus() == BookingStatus.CANCELLED;
+
         if (request.status() == BookingStatus.CANCELLED && !wasCancelled) {
+
             booking.getFlight().releaseSeat();
+
         } else if (request.status() != null
                 && request.status() != BookingStatus.CANCELLED
                 && wasCancelled) {
-            reserveSeat(booking.getFlight());
+
+            reserveSeat(booking.getFlight().getId());
         }
+
         return mapper.toResponse(mapper.updateEntity(booking, request));
     }
 
@@ -92,18 +99,73 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
         repository.delete(booking);
     }
 
-    private void reserveSeat(Flight flight) {
+    private Flight reserveSeatPessimistically(Long flightId) {
+
+        Flight flight =
+                flightRepository
+                        .findByIdForUpdate(flightId)
+                        .orElseThrow(
+                                () ->
+                                        new NotFoundException(
+                                                "Flight with id: " + flightId + " not found"));
+
+        entityManager.refresh(flight);
+
+        validateBookingTime(flight);
+
+        if (flight.getBookedSeats() >= flight.getCapacity()) {
+            throw new NotEnoughSeatsException(
+                    "Not enough seats available for flight with id: " + flightId);
+        }
+
+        flight.reserveSeat();
+
+        return flight;
+    }
+
+    private Flight reserveSeatAtomically(Long flightId) {
+
+        int updatedRows =
+                flightRepository.reserveSeatAtomically(
+                        flightId, bookingProperties.minLeadMinutes());
+
+        Flight flight =
+                flightRepository
+                        .findById(flightId)
+                        .orElseThrow(
+                                () ->
+                                        new NotFoundException(
+                                                "Flight with id: " + flightId + " not found"));
+
+        entityManager.refresh(flight);
+
+        if (updatedRows == 0) {
+            validateBookingTime(flight);
+
+            throw new NotEnoughSeatsException(
+                    "Unable to reserve a seat for flight with id: " + flightId);
+        }
+
+        return flight;
+    }
+
+    private void validateBookingTime(Flight flight) {
+
         Instant bookingClosesAt =
                 flight.getDepartureTime()
                         .minus(bookingProperties.minLeadMinutes(), ChronoUnit.MINUTES);
+
         if (!Instant.now().isBefore(bookingClosesAt)) {
             throw new TooLateBookingException("Booking for this flight is closed");
         }
-        if (flight.getBookedSeats() >= flight.getCapacity()) {
-            throw new NotEnoughSeatsException(
-                    "Not enough seats available for flight with id: " + flight.getId());
-        }
-        flight.reserveSeat();
+    }
+
+    private Flight reserveSeat(Long flightId) {
+
+        return switch (bookingProperties.strategy()) {
+            case PESSIMISTIC -> reserveSeatPessimistically(flightId);
+            case ATOMIC -> reserveSeatAtomically(flightId);
+        };
     }
 
     @Transactional
