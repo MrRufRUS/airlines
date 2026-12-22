@@ -15,6 +15,9 @@ spring:
 app:
   booking:
     min-lead-minutes: 0
+  jwt:
+    secret: "${JWT_SECRET}"
+    ttl: 1h
 
 springdoc:
   swagger-ui:

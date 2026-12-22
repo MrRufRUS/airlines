@@ -9,3 +9,7 @@ spring:
 logging:
   level:
     org.hibernate.SQL: debug
+
+app:
+  jwt:
+    secret: "airlines-test-only-jwt-secret-2026"

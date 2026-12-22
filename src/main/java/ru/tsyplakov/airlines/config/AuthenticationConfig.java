@@ -16,18 +16,20 @@ public class AuthenticationConfig {
 
     @Bean
     public UserDetailsService userDetailsService(UserRepository users) {
-        return email -> users.findByEmail(email)
-                .map(user -> User.withUsername(user.getEmail())
-                        .password(user.getPasswordHash())
-                        .roles(user.getRole().name())
-                        .build())
-                .orElseThrow(() -> new UsernameNotFoundException(email));
+        return email ->
+                users.findByEmail(email)
+                        .map(
+                                user ->
+                                        User.withUsername(user.getEmail())
+                                                .password(user.getPasswordHash())
+                                                .roles(user.getRole().name())
+                                                .build())
+                        .orElseThrow(() -> new UsernameNotFoundException(email));
     }
 
     @Bean
     public AuthenticationManager authenticationManager(
-            UserDetailsService userDetailsService,
-            PasswordEncoder passwordEncoder) {
+            UserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
         var provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
 
