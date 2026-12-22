@@ -1,0 +1,23 @@
+{
+  "strategy": "PESSIMISTIC",
+  "requests": 1000,
+  "rps": 434.0277777777778,
+  "latency_ms": {
+    "p50": 1302.81407,
+    "p95": 1680.4297428999998,
+    "p99": 1764.48796248
+  },
+  "responses": {
+    "201": 100,
+    "409": 900,
+    "429": 0,
+    "unexpected": 0,
+    "invalid_conflicts": 0
+  },
+  "response_share_percent": {
+    "201": 10,
+    "409": 90,
+    "429": 0,
+    "unexpected": 0
+  }
+}

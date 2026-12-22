@@ -1,0 +1,23 @@
+{
+  "strategy": "ATOMIC",
+  "requests": 1000,
+  "rps": 542.0054200542005,
+  "latency_ms": {
+    "p50": 1053.4915745,
+    "p95": 1338.9070307,
+    "p99": 1434.82019973
+  },
+  "responses": {
+    "201": 100,
+    "409": 900,
+    "429": 0,
+    "unexpected": 0,
+    "invalid_conflicts": 0
+  },
+  "response_share_percent": {
+    "201": 10,
+    "409": 90,
+    "429": 0,
+    "unexpected": 0
+  }
+}

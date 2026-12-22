@@ -1,0 +1,5 @@
+ id | capacity | booked_seats | remaining_seats | bookings | unique_seats | unique_buyers 
+----+----------+--------------+-----------------+----------+--------------+---------------
+  7 |      100 |          100 |               0 |      100 |          100 |           100
+(1 row)
+

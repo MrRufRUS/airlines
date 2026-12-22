@@ -1,0 +1,24 @@
+services:
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  app:
+    ports: !reset []
+
+  k6:
+    image: grafana/k6:1.5.0
+    profiles:
+      - load
+    working_dir: /scripts
+    volumes:
+      - ./load:/scripts
+    environment:
+      BASE_URL: http://app:8080
+      STRATEGY: "${APP_BOOKING_STRATEGY:-PESSIMISTIC}"
+    user: "${K6_UID:-1000}:${K6_GID:-1000}"
+    command:
+      - run
+      - booking.js
