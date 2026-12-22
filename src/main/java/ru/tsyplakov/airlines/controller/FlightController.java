@@ -1,5 +1,6 @@
 package ru.tsyplakov.airlines.controller;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import java.net.URI;
 import org.springdoc.core.annotations.ParameterObject;
@@ -23,12 +24,14 @@ public class FlightController {
     }
 
     @GetMapping
+    @SecurityRequirements
     public ResponseEntity<PageResponse<FlightResponse>> getFlights(
             @ParameterObject @PageableDefault(size = 20, sort = "id") Pageable pageable) {
         return ResponseEntity.ok(PageResponse.from(service.getAll(pageable)));
     }
 
     @GetMapping("/{id}")
+    @SecurityRequirements
     public ResponseEntity<FlightResponse> getFlightById(@PathVariable Long id) {
         FlightResponse response = service.getById(id);
 

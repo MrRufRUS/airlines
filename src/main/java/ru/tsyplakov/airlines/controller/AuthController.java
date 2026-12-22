@@ -1,5 +1,6 @@
 package ru.tsyplakov.airlines.controller;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -34,12 +35,14 @@ public class AuthController {
     }
 
     @PostMapping("/register")
+    @SecurityRequirements
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse register(@Valid @RequestBody UserCreateRequest request) {
         return userService.create(request);
     }
 
     @PostMapping("/login")
+    @SecurityRequirements
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
         var authentication =
                 authenticationManager.authenticate(
