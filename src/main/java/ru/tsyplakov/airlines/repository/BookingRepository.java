@@ -16,4 +16,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Override
     @EntityGraph(attributePaths = {"user", "flight"})
     Optional<Booking> findById(Long id);
+
+    @EntityGraph(attributePaths = {"user", "flight"})
+    Page<Booking> findAllByUser_Id(Long userId, Pageable pageable);
 }

@@ -41,13 +41,12 @@ public class AuthController {
 
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        var authentication = authenticationManager.authenticate(
-                UsernamePasswordAuthenticationToken.unauthenticated(
-                        request.email(), request.password()));
+        var authentication =
+                authenticationManager.authenticate(
+                        UsernamePasswordAuthenticationToken.unauthenticated(
+                                request.email(), request.password()));
 
         return new TokenResponse(
-                tokenService.issue(authentication),
-                "Bearer",
-                jwtProperties.ttl().toSeconds());
+                tokenService.issue(authentication), "Bearer", jwtProperties.ttl().toSeconds());
     }
 }

@@ -5,7 +5,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,12 +17,7 @@ public class AuthenticationConfig {
     public UserDetailsService userDetailsService(UserRepository users) {
         return email ->
                 users.findByEmail(email)
-                        .map(
-                                user ->
-                                        User.withUsername(user.getEmail())
-                                                .password(user.getPasswordHash())
-                                                .roles(user.getRole().name())
-                                                .build())
+                        .map(AccountPrincipal::new)
                         .orElseThrow(() -> new UsernameNotFoundException(email));
     }
 

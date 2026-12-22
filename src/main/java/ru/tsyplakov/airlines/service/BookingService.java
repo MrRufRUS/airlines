@@ -2,6 +2,9 @@ package ru.tsyplakov.airlines.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.tsyplakov.airlines.config.BookingProperties;
@@ -12,6 +15,7 @@ import ru.tsyplakov.airlines.domain.User;
 import ru.tsyplakov.airlines.dto.booking.BookingCreateRequest;
 import ru.tsyplakov.airlines.dto.booking.BookingResponse;
 import ru.tsyplakov.airlines.dto.booking.BookingUpdateRequest;
+import ru.tsyplakov.airlines.dto.booking.MyBookingCreateRequest;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
 import ru.tsyplakov.airlines.exception.NotFoundException;
 import ru.tsyplakov.airlines.exception.TooLateBookingException;
@@ -25,6 +29,7 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
     private final FlightRepository flightRepository;
     private final UserRepository userRepository;
     private final BookingProperties bookingProperties;
+    private final BookingRepository bookingRepository;
 
     public BookingService(
             BookingRepository bookingRepository,
@@ -36,6 +41,7 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
         this.flightRepository = flightRepository;
         this.userRepository = userRepository;
         this.bookingProperties = bookingProperties;
+        this.bookingRepository = bookingRepository;
     }
 
     @Transactional
@@ -98,5 +104,41 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
                     "Not enough seats available for flight with id: " + flight.getId());
         }
         flight.reserveSeat();
+    }
+
+    @Transactional
+    public BookingResponse createOwn(Long userId, MyBookingCreateRequest request) {
+        return create(
+                new BookingCreateRequest(
+                        userId,
+                        request.flightId(),
+                        request.seatNumber(),
+                        request.serviceClass(),
+                        request.price()));
+    }
+
+    @Transactional(readOnly = true)
+    public BookingResponse getOwnById(Long id, Long userId) {
+        Booking booking = findEntityById(id);
+        checkOwner(booking, userId);
+        return mapper.toResponse(booking);
+    }
+
+    @Transactional
+    public BookingResponse updateOwn(Long id, Long userId, BookingUpdateRequest request) {
+        Booking booking = findEntityById(id);
+        checkOwner(booking, userId);
+        return update(id, request);
+    }
+
+    private void checkOwner(Booking booking, Long userId) {
+        if (!booking.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("This booking belongs to another user");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Page<BookingResponse> getOwnBookings(Long userId, Pageable pageable) {
+        return getPage(pageable, page -> bookingRepository.findAllByUser_Id(userId, page));
     }
 }

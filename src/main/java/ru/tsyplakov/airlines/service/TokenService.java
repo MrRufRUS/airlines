@@ -6,6 +6,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
+import ru.tsyplakov.airlines.config.AccountPrincipal;
 import ru.tsyplakov.airlines.config.JwtProperties;
 
 @Service
@@ -29,12 +30,15 @@ public class TokenService {
                         .map(authority -> authority.substring(5))
                         .toList();
 
+        AccountPrincipal principal = (AccountPrincipal) authentication.getPrincipal();
+        assert principal != null;
         var claims =
                 JwtClaimsSet.builder()
                         .subject(authentication.getName())
                         .issuedAt(now)
                         .expiresAt(now.plus(properties.ttl()))
                         .claim("roles", roles)
+                        .claim("userId", principal.getId().toString())
                         .build();
 
         var header = JwsHeader.with(MacAlgorithm.HS256).build();

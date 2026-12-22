@@ -1,5 +1,6 @@
 package ru.tsyplakov.airlines.service;
 
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.data.domain.Page;
@@ -33,6 +34,11 @@ public abstract class BaseService<T extends BaseEntity, R, M extends ToResponseM
 
     @Transactional(readOnly = true)
     public Page<R> getAll(Pageable pageable) {
+        return getPage(pageable, repository::findAll);
+    }
+
+    protected Page<R> getPage(Pageable pageable, Function<Pageable, Page<T>> query) {
+
         Sort sort = pageable.getSort();
         for (Sort.Order order : sort) {
             if (!SORT_PROPERTY.matcher(order.getProperty()).matches()) {
@@ -48,7 +54,7 @@ public abstract class BaseService<T extends BaseEntity, R, M extends ToResponseM
         }
         Page<T> page;
         try {
-            page = repository.findAll(pageable);
+            page = query.apply(pageable);
         } catch (PropertyReferenceException ex) {
             throw new InvalidSortException(ex.getPropertyName());
         }
