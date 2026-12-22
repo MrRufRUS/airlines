@@ -6,3 +6,7 @@ app:
   jwt:
     secret: "airlines-test-only-jwt-secret-2026"
     ttl: 1h
+
+spring:
+  cache:
+    type: none

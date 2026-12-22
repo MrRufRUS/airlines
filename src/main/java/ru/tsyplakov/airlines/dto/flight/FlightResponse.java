@@ -1,5 +1,6 @@
 package ru.tsyplakov.airlines.dto.flight;
 
+import java.io.Serializable;
 import java.time.Instant;
 
 public record FlightResponse(
@@ -9,4 +10,5 @@ public record FlightResponse(
         String arrivalICAO,
         Instant departureTime,
         Instant arrivalTime,
-        Integer capacity) {}
+        Integer capacity
+) implements Serializable {}
