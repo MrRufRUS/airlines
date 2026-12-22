@@ -11,6 +11,7 @@ import ru.tsyplakov.airlines.exception.InvalidSortException;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
 import ru.tsyplakov.airlines.exception.NotFoundException;
 import ru.tsyplakov.airlines.exception.TooLateBookingException;
+import org.springframework.security.core.AuthenticationException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -65,5 +66,12 @@ public class GlobalExceptionHandler {
         problemDetail.setTitle("Too Late to Book");
 
         return problemDetail;
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ProblemDetail handleAuthenticationException(AuthenticationException ex) {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED,
+                "Invalid email or password");
     }
 }
