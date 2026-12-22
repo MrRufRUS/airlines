@@ -3,4 +3,10 @@ package ru.tsyplakov.airlines.repository;
 import org.springframework.data.jpa.repository.JpaRepository;
 import ru.tsyplakov.airlines.domain.User;
 
-public interface UserRepository extends JpaRepository<User, Long> {}
+import java.util.Optional;
+
+public interface UserRepository extends JpaRepository<User, Long> {
+    Optional<User> findByEmail(String email);
+
+    boolean existsByEmail(String email);
+}
