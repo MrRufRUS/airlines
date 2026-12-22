@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -310,6 +311,46 @@ class AirlinesApplicationTests {
                         .getResponse()
                         .getContentAsString();
         return "Bearer " + JsonPath.read(response, "$.accessToken");
+    }
+
+    @Test
+    void rejectsSixthBookingAttempt() throws Exception {
+
+        String email = UUID.randomUUID() + "@example.com";
+
+        long userId = registerPassenger(email);
+        String token = login(email);
+        long flightId = createFlight("RATE5");
+
+        String key = UUID.randomUUID().toString();
+
+        var request =
+                new MyBookingCreateRequest(
+                        flightId, "12A", ServiceClass.ECONOMY, new BigDecimal("1500.00"));
+
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(
+                            post("/api/v1/me/bookings")
+                                    .header(HttpHeaders.AUTHORIZATION, token)
+                                    .header("Idempotency-Key", key)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(json(request)))
+                    .andExpect(status().isCreated());
+        }
+
+        mockMvc.perform(
+                        post("/api/v1/me/bookings")
+                                .header(HttpHeaders.AUTHORIZATION, token)
+                                .header("Idempotency-Key", key)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json(request)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+
+        assertEquals(1, bookedSeats(flightId));
+
+        assertEquals(
+                Long.valueOf(5), redisTemplate.opsForZSet().zCard("rate-limit:booking:" + userId));
     }
 
     private String json(Object value) {

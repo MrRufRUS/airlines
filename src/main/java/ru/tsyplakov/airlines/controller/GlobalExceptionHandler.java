@@ -1,9 +1,11 @@
 package ru.tsyplakov.airlines.controller;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -14,6 +16,7 @@ import ru.tsyplakov.airlines.exception.InvalidFlightScheduleException;
 import ru.tsyplakov.airlines.exception.InvalidSortException;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
 import ru.tsyplakov.airlines.exception.NotFoundException;
+import ru.tsyplakov.airlines.exception.RateLimitExceededException;
 import ru.tsyplakov.airlines.exception.TooLateBookingException;
 
 @RestControllerAdvice
@@ -91,5 +94,18 @@ public class GlobalExceptionHandler {
         problem.setTitle("Idempotency Key Conflict");
 
         return problem;
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ProblemDetail> handleRateLimitExceeded(RateLimitExceededException ex) {
+
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+
+        problem.setTitle("Rate Limit Exceeded");
+
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(problem);
     }
 }

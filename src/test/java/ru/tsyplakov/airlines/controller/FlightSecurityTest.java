@@ -17,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.tsyplakov.airlines.config.SecurityConfig;
+import ru.tsyplakov.airlines.service.BookingRateLimiter;
 import ru.tsyplakov.airlines.service.FlightService;
 
 @WebMvcTest(FlightController.class)
@@ -27,6 +28,7 @@ class FlightSecurityTest {
     @Autowired private MockMvc mockMvc;
 
     @MockitoBean private FlightService flightService;
+    @MockitoBean private BookingRateLimiter bookingRateLimiter;
     @MockitoBean private JwtDecoder jwtDecoder;
     @MockitoBean private JwtAuthenticationConverter jwtAuthenticationConverter;
 
