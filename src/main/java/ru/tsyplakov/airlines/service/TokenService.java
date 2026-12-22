@@ -1,6 +1,7 @@
 package ru.tsyplakov.airlines.service;
 
 import java.time.Instant;
+import java.util.Objects;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -26,6 +27,7 @@ public class TokenService {
         var roles =
                 authentication.getAuthorities().stream()
                         .map(GrantedAuthority::getAuthority)
+                        .filter(Objects::nonNull)
                         .filter(authority -> authority.startsWith("ROLE_"))
                         .map(authority -> authority.substring(5))
                         .toList();

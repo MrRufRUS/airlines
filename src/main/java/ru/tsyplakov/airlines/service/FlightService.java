@@ -1,5 +1,7 @@
 package ru.tsyplakov.airlines.service;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.tsyplakov.airlines.domain.Flight;
@@ -10,8 +12,6 @@ import ru.tsyplakov.airlines.exception.InvalidFlightScheduleException;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
 import ru.tsyplakov.airlines.mapper.FlightMapper;
 import ru.tsyplakov.airlines.repository.FlightRepository;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.CacheEvict;
 
 @Service
 public class FlightService extends BaseService<Flight, FlightResponse, FlightMapper> {
@@ -26,7 +26,6 @@ public class FlightService extends BaseService<Flight, FlightResponse, FlightMap
     public FlightResponse getById(Long id) {
         return super.getById(id);
     }
-
 
     @Override
     @CacheEvict(cacheNames = "flights", key = "#id")

@@ -10,5 +10,5 @@ public record FlightResponse(
         String arrivalICAO,
         Instant departureTime,
         Instant arrivalTime,
-        Integer capacity
-) implements Serializable {}
+        Integer capacity)
+        implements Serializable {}
