@@ -120,11 +120,22 @@ class AirlinesApplicationTests {
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(
                             post("/api/v1/me/bookings")
+                                    .header("X-Forwarded-Host", "airlines.local")
+                                    .header("X-Forwarded-Proto", "https")
+                                    .header("X-Forwarded-Port", "443")
                                     .header(HttpHeaders.AUTHORIZATION, token)
                                     .header("Idempotency-Key", key)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(json(request)))
-                    .andExpect(status().isCreated());
+                    .andExpect(status().isCreated())
+                    .andExpect(
+                            result -> {
+                                var response = result.getResponse();
+                                Number id = JsonPath.read(response.getContentAsString(), "$.id");
+                                assertEquals(
+                                        "https://airlines.local/api/v1/me/bookings/" + id,
+                                        response.getHeader(HttpHeaders.LOCATION));
+                            });
         }
         await().atMost(30, TimeUnit.SECONDS)
                 .untilAsserted(() -> assertEquals(1, notificationCount(email)));

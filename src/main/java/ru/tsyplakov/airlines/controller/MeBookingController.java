@@ -11,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import ru.tsyplakov.airlines.dto.PageResponse;
 import ru.tsyplakov.airlines.dto.booking.*;
 import ru.tsyplakov.airlines.service.BookingService;
@@ -44,7 +45,11 @@ public class MeBookingController {
 
         var result = idempotencyService.createBooking(userId(jwt), key, request);
 
-        URI location = URI.create("/api/v1/me/bookings/" + result.body().id());
+        URI location =
+                ServletUriComponentsBuilder.fromCurrentRequestUri()
+                        .path("/{id}")
+                        .buildAndExpand(result.body().id())
+                        .toUri();
 
         return ResponseEntity.status(result.status()).location(location).body(result.body());
     }

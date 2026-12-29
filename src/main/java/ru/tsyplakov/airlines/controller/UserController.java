@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import ru.tsyplakov.airlines.dto.PageResponse;
 import ru.tsyplakov.airlines.dto.user.UserCreateRequest;
 import ru.tsyplakov.airlines.dto.user.UserResponse;
@@ -36,7 +37,11 @@ public class UserController {
     @PostMapping()
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserCreateRequest request) {
         UserResponse response = service.create(request);
-        URI location = URI.create("/api/v1/users/" + response.id());
+        URI location =
+                ServletUriComponentsBuilder.fromCurrentRequestUri()
+                        .path("/{id}")
+                        .buildAndExpand(response.id())
+                        .toUri();
         return ResponseEntity.created(location).body(response);
     }
 

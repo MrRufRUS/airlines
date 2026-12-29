@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import ru.tsyplakov.airlines.dto.PageResponse;
 import ru.tsyplakov.airlines.dto.booking.BookingCreateRequest;
 import ru.tsyplakov.airlines.dto.booking.BookingResponse;
@@ -37,7 +38,11 @@ public class BookingController {
     public ResponseEntity<BookingResponse> create(
             @Valid @RequestBody BookingCreateRequest booking) {
         BookingResponse response = service.create(booking);
-        URI location = URI.create("/api/v1/bookings/" + response.id());
+        URI location =
+                ServletUriComponentsBuilder.fromCurrentRequestUri()
+                        .path("/{id}")
+                        .buildAndExpand(response.id())
+                        .toUri();
         return ResponseEntity.created(location).body(response);
     }
 
