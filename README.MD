@@ -61,7 +61,7 @@ PostgreSQL хранит данные и генерирует идентифик�
 
 Для запуска приложения в контейнерах нужен Docker с Compose. Для локального запуска и тестов нужен JDK 25. На Windows с Docker в WSL выполняйте команды Docker и Gradle из терминала того же дистрибутива WSL.
 
-### Приложение, PostgreSQL и Redis через Compose
+### Приложение, PostgreSQL, Redis и Kafka через Compose
 
 Создайте в корне проекта локальный файл `.env`.
 
@@ -79,13 +79,13 @@ docker compose ps
 curl -fsS http://127.0.0.1:8080/actuator/health
 ```
 
-Compose дожидается готовности PostgreSQL и Redis и запускает приложение с профилем `prod`. В сети Compose адрес базы — `postgres:5432`, а Redis — `redis:6379`. С хоста PostgreSQL доступен на порту `DB_PORT`, Redis — на порту `6379`.
+Compose дожидается готовности PostgreSQL, Redis и Kafka и запускает приложение с профилем `prod`. В сети Compose используются `postgres:5432`, `redis:6379` и `kafka:19092`. С хоста доступны PostgreSQL на порту `DB_PORT`, Redis на `6379` и Kafka на `localhost:9092`. Один брокер Apache Kafka 4.1.0 работает в режиме KRaft и хранит данные в томе `kafkadata`.
 
 [Swagger UI](http://127.0.0.1:8080/docs) открывается без авторизации. Для защищённых запросов нажмите **Authorize** и введите JWT, полученный при входе. Actuator публикует `health`, `info` и `metrics`. При доступных PostgreSQL и Redis `/actuator/health` показывает `UP`. Для `info` и `metrics` используйте заголовок `Authorization: Bearer <JWT>`.
 
 ### Локальный запуск с профилем dev
 
-Поднимите PostgreSQL и Redis через `docker compose up -d postgres redis`. Если уже запущен контейнер приложения, сначала выполните `docker compose stop app`, чтобы освободить порт 8080. В IntelliJ IDEA укажите `dev` в поле **Active profiles** и корень проекта как рабочую директорию. Из Linux, macOS или WSL запустите приложение так:
+Запустите зависимости через `docker compose up -d --wait postgres redis kafka`. Если уже запущен контейнер приложения, сначала выполните `docker compose stop app`, чтобы освободить порт 8080. В IntelliJ IDEA укажите `dev` в поле **Active profiles** и корень проекта как рабочую директорию. Из Linux, macOS или WSL запустите приложение так:
 
 ```bash
 SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun
@@ -102,7 +102,7 @@ $env:SPRING_PROFILES_ACTIVE = 'dev'
 
 ### Тесты и сборка
 
-Запускайте из корня проекта с JDK 25. Для интеграционных тестов и полной сборки Docker должен быть доступен из того же терминала. Testcontainers создаёт отдельные PostgreSQL 17 и Redis 7, а Flyway подготавливает схему автоматически. Интеграционные тесты используют профиль `test`. Они проверяют транзакции бронирования, аутентификацию, принадлежность брони и JSON-кэш.
+Запускайте из корня проекта с JDK 25. Для интеграционных тестов и полной сборки Docker должен быть доступен из того же терминала. Testcontainers создаёт отдельные PostgreSQL 17, Redis 7 и Kafka 4.1.0. Flyway подготавливает схему автоматически. В профиле `test` класс `AirlinesApplicationTests` проверяет покупку, откат, доставку уведомлений, повторную обработку события и DLT. Тесты конкурентности используют PostgreSQL и Redis с отключённой отправкой в Kafka.
 
 ```bash
 ./gradlew test --tests '*ServiceTest'
@@ -131,7 +131,7 @@ Flyway заполняет пустую базу один раз. После пе
 
 Списки рейсов, пользователей и бронирований возвращают объект с полями `content`, `page`, `size` и `total`. Первая страница имеет номер 0. Размер страницы по умолчанию — 20, максимум — 100. `total` — количество записей во всей выборке.
 
-### Проверка конфликта при бронировании
+### Проверка блокировки при бронировании
 
 Авторизуйтесь в Swagger токеном пассажира. Чтобы наблюдать SQL-запросы, используйте профиль `dev`.
 
@@ -143,8 +143,114 @@ Flyway заполняет пустую базу один раз. После пе
    UPDATE flights SET version = version + 1 WHERE id = 1;
    ```
 
-3. Оставив транзакцию открытой, отправьте из Swagger `POST /api/v1/me/bookings` для того же рейса. Например, передайте ID рейса, свободное место `12A`, класс `ECONOMY` и цену `12000`. Запрос приостановится на обновлении строки рейса.
-4. Выполните `COMMIT;` в сеансе PostgreSQL. Запрос завершится с `409 Conflict` и заголовком `Concurrent Update` в теле `ProblemDetail`. Новая бронь и изменение счётчика откатятся. Их можно проверить в списке бронирований и запросом `SELECT booked_seats FROM flights WHERE id = 1;`.
+3. Оставив транзакцию открытой, отправьте из Swagger `POST /api/v1/me/bookings` для того же рейса с новым UUID в `Idempotency-Key`. Передайте ID рейса, свободное место `12A`, класс `ECONOMY` и цену `12000`. Запрос дождётся освобождения строки рейса.
+4. Выполните `COMMIT;` в сеансе PostgreSQL. При наличии места запрос завершится с `201 Created`. Убедитесь, что счётчик вырос на единицу, запросом `SELECT booked_seats FROM flights WHERE id = 1;`.
+
+## ЛР6 — события бронирования и уведомления
+
+После создания брони сервис сохраняет событие `BookingPurchased` с полями `eventId`, `bookingId`, `flightId`, `buyerEmail` и `occurredAt`. Оба маршрута создания используют один `BookingService`. Повтор успешного запроса с прежним ключом идемпотентности возвращает сохранённый ответ без новой записи в `outbox`.
+
+```mermaid
+flowchart LR
+    A[POST бронирования] --> B[Транзакция PostgreSQL]
+    B --> C[Бронь, счётчик мест и outbox]
+    C -->|COMMIT| D[OutboxPublisher]
+    D -->|Ключ flightId| E[booking-events]
+    E --> F[Группа notifications]
+    F --> G[Таблица notifications]
+    F -->|Три неудачные попытки| H[booking-events.DLT]
+    G --> I[GET /api/v1/me/notifications]
+```
+
+Миграция V6 создаёт таблицы `outbox` и `notifications`. При откате покупки запись события тоже откатывается. После коммита отдельная задача каждые 500 мс ищет готовые события. Один SQL-запрос с `FOR UPDATE SKIP LOCKED` резервирует запись на 15 секунд и сразу освобождает блокировку. Для одного рейса сначала отправляется самая ранняя неотправленная запись. Ожидание подтверждения Kafka происходит вне транзакции PostgreSQL. После подтверждения заполняется `sent_at`.
+
+Ключ сообщения равен ID рейса. Kafka направляет события одного рейса в одну партицию. У `booking-events` и `booking-events.DLT` по три партиции и одна реплика. Обработчик группы `notifications` сохраняет уведомление в PostgreSQL. Если процесс остановится между подтверждением Kafka и обновлением `sent_at`, событие может прийти повторно. Уникальный `event_id` и `ON CONFLICT DO NOTHING` гарантируют одну запись уведомления на событие.
+
+### Покупка и чтение уведомлений
+
+Выполните команды в Bash из корня проекта после запуска Compose. Нужны `curl` и `jq`. Функция создаёт нового пассажира и получает JWT. Для проверки создаётся отдельный рейс с вылетом через семь дней.
+
+```bash
+BASE=http://127.0.0.1:8080/api/v1
+login_demo() {
+  local email="$1" password='Lab6DemoPassword123!'
+  curl -fsS "$BASE/auth/register" -H 'Content-Type: application/json' \
+    -d "{\"fullName\":\"TEST PASSENGER\",\"email\":\"$email\",\"password\":\"$password\"}" >/dev/null || return 1
+  curl -fsS "$BASE/auth/login" -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$email\",\"password\":\"$password\"}" | jq -er '.accessToken'
+}
+TOKEN=$(login_demo "lab6-$(date +%s)@example.com")
+FLIGHT=$(curl -fsS "$BASE/flights" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"flightNumber\":\"LAB6\",\"departureICAO\":\"UUEE\",\"arrivalICAO\":\"ULLI\",\"departureTime\":\"$(date -u -d '+7 days' +%FT%TZ)\",\"arrivalTime\":\"$(date -u -d '+7 days +2 hours' +%FT%TZ)\",\"capacity\":10}" | jq -er '.id')
+buy() {
+  curl -i "$BASE/me/bookings" -H "Authorization: Bearer $1" \
+    -H "Idempotency-Key: $2" -H 'Content-Type: application/json' \
+    -d "{\"flightId\":$FLIGHT,\"seatNumber\":\"$3\",\"serviceClass\":\"ECONOMY\",\"price\":15000}"
+}
+notifications() {
+  curl -fsS "$BASE/me/notifications" -H "Authorization: Bearer $1" | jq
+}
+KEY=$(cat /proc/sys/kernel/random/uuid)
+buy "$TOKEN" "$KEY" 1A
+buy "$TOKEN" "$KEY" 1A
+notifications "$TOKEN"
+```
+
+Оба ответа имеют статус `201` и один ID брони. После обработки события в списке появляется одно уведомление. При пустом списке повторите GET через несколько секунд. Адрес получателя берётся из `sub` проверенного JWT. Список поддерживает пагинацию, по умолчанию новые уведомления идут первыми.
+
+### Проверка Kafka
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --describe --topic booking-events
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic booking-events --from-beginning \
+  --property print.key=true --property print.partition=true
+docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 --describe --group notifications
+```
+
+Остановите консольный consumer сочетанием Ctrl+C. В выводе группы `LAG` показывает отставание по каждой партиции. После обработки всех сообщений оно должно стать нулевым.
+
+### Проверка повторов и DLT
+
+Включите имитацию ошибки только на время проверки. Для адресов с окончанием `@fail.test` обработчик выполнит первую попытку и два повтора с интервалом в секунду. После третьего сбоя событие попадёт в ту же партицию `booking-events.DLT`. Покупка останется в базе.
+
+```bash
+APP_NOTIFICATIONS_SIMULATE_FAILURE=true docker compose up -d --force-recreate app
+# Дождитесь готовности приложения через /actuator/health.
+FAIL_TOKEN=$(login_demo "lab6-$(date +%s)@fail.test")
+buy "$FAIL_TOKEN" "$(cat /proc/sys/kernel/random/uuid)" 2A
+docker compose logs -f app | grep 'Simulated notification failure'
+```
+
+Сверьте три строки с одинаковым `eventId`, остановите просмотр логов и прочитайте DLT. После проверки отключите имитацию.
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic booking-events.DLT --from-beginning \
+  --property print.key=true --property print.partition=true
+# Ctrl+C
+APP_NOTIFICATIONS_SIMULATE_FAILURE=false docker compose up -d --force-recreate app
+```
+
+### Проверка Transactional Outbox при остановке Kafka
+
+Дождитесь готовности приложения и остановите только брокер. После покупки найдите строку с ID новой брони и пустым `sent_at`. При недоступной Kafka в логах появится ошибка отправки с `eventId`. После запуска брокера дождитесь повторной отправки и проверьте уведомления.
+
+```bash
+docker compose stop kafka
+buy "$TOKEN" "$(cat /proc/sys/kernel/random/uuid)" 3A
+docker compose exec postgres psql -U app -d app -c \
+  "SELECT booking_id, event_id, sent_at FROM outbox WHERE flight_id = $FLIGHT ORDER BY id"
+docker compose logs app | grep 'Failed to publish event'
+docker compose start kafka
+notifications "$TOKEN"
+```
+
+Отправка может занять несколько секунд после восстановления брокера. Повторите SQL-запрос и GET, чтобы увидеть заполненный `sent_at` и новое уведомление. Прямая отправка после коммита без outbox при сбое брокера оставила бы покупку без уведомления. Здесь событие сохраняется в PostgreSQL до подтверждения доставки.
+
 
 ## REST API
 
@@ -205,6 +311,7 @@ docker compose exec postgres psql -U app -d app \
 | `POST /api/v1/flights`, `PATCH /api/v1/flights/{id}` | Авторизованные пользователи |
 | `/api/v1/users/**`, `/api/v1/bookings/**` | ADMIN |
 | `/api/v1/me/bookings/**` | PASSENGER / ADMIN, только собственные бронирования |
+| `GET /api/v1/me/notifications` | PASSENGER / ADMIN, только собственные уведомления |
 | `DELETE /api/**` | ADMIN |
 | `/docs`, `/v3/api-docs`, `/v3/api-docs.yaml`, `/actuator/health` | Все |
 | `/actuator/info`, `/actuator/metrics` | Авторизованные пользователи |
@@ -265,7 +372,7 @@ docker compose exec redis redis-cli ttl flights::1
 | `POST` | `/api/v1/me/bookings` | Создание своей брони |
 | `PATCH` | `/api/v1/me/bookings/{id}` | Изменение или отмена своей брони |
 
-При создании собственной брони передайте `flightId`, `seatNumber`, `serviceClass` и `price`. Сервер берёт ID пассажира из проверенного JWT.
+При создании собственной брони передайте `flightId`, `seatNumber`, `serviceClass` и `price`. Сервер берёт ID пассажира из проверенного JWT. Обязательный заголовок `Idempotency-Key` содержит UUID. Ключ действует 24 часа. Лимит составляет пять попыток за 60 секунд на пользователя, включая повторы.
 
 ### HTTP-статусы
 
@@ -279,6 +386,8 @@ docker compose exec redis redis-cli ttl flights::1
 | `403 Forbidden` | Недостаточно прав или бронь принадлежит другому пользователю |
 | `404 Not Found` | Запрашиваемый ресурс не найден |
 | `409 Conflict` | Нарушение бизнес-правила |
+| `422` | Повторное использование ключа идемпотентности с другим телом |
+| `429 Too Many Requests` | Превышен лимит покупок, время ожидания указано в `Retry-After` |
 
 При создании ресурса через CRUD сервер возвращает статус `201 Created`, тело созданного ресурса и заголовок `Location` с URI созданного ресурса.
 
