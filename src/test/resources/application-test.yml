@@ -3,10 +3,17 @@ logging:
     org.hibernate.SQL: WARN
 
 app:
+  outbox:
+    enabled: false
   jwt:
     secret: "airlines-test-only-jwt-secret-2026"
     ttl: 1h
 
 spring:
+  kafka:
+    admin:
+      auto-create: false
+    listener:
+      auto-startup: false
   cache:
     type: none

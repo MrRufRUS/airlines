@@ -18,28 +18,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.kafka.KafkaContainer;
 import ru.tsyplakov.airlines.domain.BookingStatus;
 import ru.tsyplakov.airlines.domain.ServiceClass;
 import ru.tsyplakov.airlines.domain.UserRole;
@@ -49,6 +57,7 @@ import ru.tsyplakov.airlines.dto.booking.BookingUpdateRequest;
 import ru.tsyplakov.airlines.dto.booking.MyBookingCreateRequest;
 import ru.tsyplakov.airlines.dto.flight.FlightCreateRequest;
 import ru.tsyplakov.airlines.dto.user.UserCreateRequest;
+import ru.tsyplakov.airlines.events.BookingPurchased;
 import ru.tsyplakov.airlines.repository.FlightRepository;
 import ru.tsyplakov.airlines.repository.UserRepository;
 import ru.tsyplakov.airlines.service.BookingService;
@@ -56,22 +65,36 @@ import ru.tsyplakov.airlines.service.FlightService;
 import ru.tsyplakov.airlines.service.UserService;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = "spring.cache.type=redis")
+@SpringBootTest(
+        classes = {
+            AirlinesApplication.class,
+            BookingConcurrencyContainers.class,
+            AirlinesApplicationTests.KafkaConfig.class
+        },
+        properties = {
+            "spring.cache.type=redis",
+            "spring.kafka.admin.auto-create=true",
+            "spring.kafka.listener.auto-startup=true",
+            "app.outbox.enabled=true",
+            "app.notifications.simulate-failure=true"
+        })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AirlinesApplicationTests {
 
     private static final String TEST_PASSWORD = "TestPassword123!";
 
-    @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
+    @TestConfiguration(proxyBeanMethods = false)
+    static class KafkaConfig {
+        @Bean
+        @ServiceConnection
+        KafkaContainer kafka() {
+            return new KafkaContainer("apache/kafka:4.1.0");
+        }
+    }
 
-    @Container
-    @ServiceConnection(name = "redis")
-    static final GenericContainer<?> redis =
-            new GenericContainer<>(DockerImageName.parse("redis:7")).withExposedPorts(6379);
-
+    @Autowired private KafkaContainer kafka;
     @Autowired private BookingService bookingService;
     @Autowired private FlightService flightService;
     @Autowired private UserService userService;
@@ -81,6 +104,138 @@ class AirlinesApplicationTests {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private StringRedisTemplate redisTemplate;
     @Autowired private CacheManager cacheManager;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private TransactionTemplate transactions;
+    @Autowired private KafkaTemplate<String, BookingPurchased> kafkaTemplate;
+
+    @Test
+    void committedBookingCreatesOnePrivateNotificationEvenAfterRedelivery() throws Exception {
+        String email = UUID.randomUUID() + "@example.com";
+        registerPassenger(email);
+        String token = login(email);
+        long flightId = createFlight("KAFKA6");
+        String key = UUID.randomUUID().toString();
+        var request =
+                new MyBookingCreateRequest(flightId, "1A", ServiceClass.ECONOMY, BigDecimal.TEN);
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(
+                            post("/api/v1/me/bookings")
+                                    .header(HttpHeaders.AUTHORIZATION, token)
+                                    .header("Idempotency-Key", key)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(json(request)))
+                    .andExpect(status().isCreated());
+        }
+        await().atMost(30, TimeUnit.SECONDS)
+                .untilAsserted(() -> assertEquals(1, notificationCount(email)));
+        assertEquals(1, bookedSeats(flightId));
+        assertEquals(1, outboxCount(flightId));
+        var event =
+                jdbc.queryForObject(
+                        """
+                SELECT event_id, booking_id, occurred_at FROM outbox WHERE flight_id = ?
+                """,
+                        (rs, row) ->
+                                new BookingPurchased(
+                                        rs.getObject("event_id", UUID.class),
+                                        rs.getLong("booking_id"),
+                                        flightId,
+                                        email,
+                                        rs.getTimestamp("occurred_at").toInstant()),
+                        flightId);
+        assertNotNull(event);
+        // A later event on the same partition confirms that the duplicate was processed.
+        String flightKey = Long.toString(flightId);
+        kafkaTemplate.send(BookingPurchased.TOPIC, flightKey, event).get(10, TimeUnit.SECONDS);
+        String other = UUID.randomUUID() + "@example.com";
+        registerPassenger(other);
+        var marker =
+                new BookingPurchased(
+                        UUID.randomUUID(), event.bookingId(), flightId, other, Instant.now());
+        kafkaTemplate.send(BookingPurchased.TOPIC, flightKey, marker).get(10, TimeUnit.SECONDS);
+        await().atMost(15, TimeUnit.SECONDS)
+                .untilAsserted(() -> assertEquals(1, notificationCount(other)));
+        mockMvc.perform(get("/api/v1/me/notifications").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.content[0].eventId").value(event.eventId().toString()));
+        mockMvc.perform(
+                        get("/api/v1/me/notifications")
+                                .header(HttpHeaders.AUTHORIZATION, login(other)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.content[0].eventId").value(marker.eventId().toString()));
+        mockMvc.perform(get("/api/v1/me/notifications")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rollbackRemovesBookingAndOutboxEntry() throws Exception {
+        String email = UUID.randomUUID() + "@example.com";
+        long userId = registerPassenger(email);
+        long flightId = createFlight("ROLLBACK");
+        transactions.executeWithoutResult(
+                status -> {
+                    bookingService.create(
+                            new BookingCreateRequest(
+                                    userId, flightId, "1A", ServiceClass.ECONOMY, BigDecimal.TEN));
+                    assertEquals(1, outboxCount(flightId));
+                    status.setRollbackOnly();
+                });
+        assertEquals(0, bookedSeats(flightId));
+        assertEquals(0, outboxCount(flightId));
+        assertEquals(0, notificationCount(email));
+    }
+
+    @Test
+    void failedNotificationGoesToDeadLetterTopic() throws Exception {
+        String email = UUID.randomUUID() + "@fail.test";
+        long userId = registerPassenger(email);
+        long flightId = createFlight("DLT6");
+        var booking =
+                bookingService.create(
+                        new BookingCreateRequest(
+                                userId, flightId, "1A", ServiceClass.ECONOMY, BigDecimal.TEN));
+        try (var consumer =
+                new KafkaConsumer<String, String>(
+                        Map.of(
+                                "bootstrap.servers", kafka.getBootstrapServers(),
+                                "key.deserializer", StringDeserializer.class,
+                                "value.deserializer", StringDeserializer.class))) {
+            var partitions =
+                    List.of(
+                            new TopicPartition(BookingPurchased.DLT, 0),
+                            new TopicPartition(BookingPurchased.DLT, 1),
+                            new TopicPartition(BookingPurchased.DLT, 2));
+            consumer.assign(partitions);
+            consumer.seekToBeginning(partitions);
+            await().atMost(30, TimeUnit.SECONDS)
+                    .until(
+                            () -> {
+                                for (var record : consumer.poll(Duration.ofMillis(500))) {
+                                    if (record.key().equals(Long.toString(flightId))) {
+                                        var event =
+                                                objectMapper.readValue(
+                                                        record.value(), BookingPurchased.class);
+                                        assertEquals(booking.id(), event.bookingId());
+                                        return true;
+                                    }
+                                }
+                                return false;
+                            });
+        }
+        assertEquals(0, notificationCount(email));
+        assertEquals(1, bookedSeats(flightId));
+    }
+
+    private int notificationCount(String email) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM notifications WHERE recipient = ?", Integer.class, email);
+    }
+
+    private int outboxCount(long flightId) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM outbox WHERE flight_id = ?", Integer.class, flightId);
+    }
 
     @Test
     void rollsBackDuplicateBookingAndAllowsRebookingAfterCancellation() {
