@@ -40,3 +40,4 @@ target/
 
 ### Secrets ###
 .env
+/nginx/certs/

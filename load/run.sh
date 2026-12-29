@@ -36,7 +36,7 @@ cleanup() {
 
 trap cleanup EXIT
 
-"${COMPOSE[@]}" up --build -d app
+"${COMPOSE[@]}" up --build -d app1
 
 RESULT=0
 

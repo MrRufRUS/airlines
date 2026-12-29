@@ -2,3 +2,6 @@
 *.java text eol=lf
 *.bat text eol=crlf
 *.jar binary
+/nginx/*.sh text eol=lf
+/load/run.sh text eol=lf
+/load/compose.k6.yaml text eol=lf
