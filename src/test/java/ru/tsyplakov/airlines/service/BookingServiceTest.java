@@ -32,6 +32,7 @@ import ru.tsyplakov.airlines.exception.TooLateBookingException;
 import ru.tsyplakov.airlines.mapper.BookingMapper;
 import ru.tsyplakov.airlines.repository.BookingRepository;
 import ru.tsyplakov.airlines.repository.FlightRepository;
+import ru.tsyplakov.airlines.repository.OutboxRepository;
 import ru.tsyplakov.airlines.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,6 +47,7 @@ class BookingServiceTest {
     @Mock private FlightRepository flightRepository;
     @Mock private UserRepository userRepository;
     @Mock private EntityManager entityManager;
+    @Mock private OutboxRepository outbox;
 
     private BookingService service;
     private Flight flight;
@@ -60,7 +62,8 @@ class BookingServiceTest {
                         flightRepository,
                         userRepository,
                         new BookingProperties(30, BookingStrategy.PESSIMISTIC),
-                        entityManager);
+                        entityManager,
+                        outbox);
 
         flight = flightDepartingAt(Instant.now().plus(1, ChronoUnit.DAYS));
         user = new User("TEST USER", "test@example.com", "test-hash", UserRole.PASSENGER);

@@ -3,6 +3,7 @@ package ru.tsyplakov.airlines.service;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -17,12 +18,14 @@ import ru.tsyplakov.airlines.dto.booking.BookingCreateRequest;
 import ru.tsyplakov.airlines.dto.booking.BookingResponse;
 import ru.tsyplakov.airlines.dto.booking.BookingUpdateRequest;
 import ru.tsyplakov.airlines.dto.booking.MyBookingCreateRequest;
+import ru.tsyplakov.airlines.events.BookingPurchased;
 import ru.tsyplakov.airlines.exception.NotEnoughSeatsException;
 import ru.tsyplakov.airlines.exception.NotFoundException;
 import ru.tsyplakov.airlines.exception.TooLateBookingException;
 import ru.tsyplakov.airlines.mapper.BookingMapper;
 import ru.tsyplakov.airlines.repository.BookingRepository;
 import ru.tsyplakov.airlines.repository.FlightRepository;
+import ru.tsyplakov.airlines.repository.OutboxRepository;
 import ru.tsyplakov.airlines.repository.UserRepository;
 
 @Service
@@ -32,6 +35,7 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
     private final BookingProperties bookingProperties;
     private final BookingRepository bookingRepository;
     private final EntityManager entityManager;
+    private final OutboxRepository outbox;
 
     public BookingService(
             BookingRepository bookingRepository,
@@ -39,13 +43,15 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
             FlightRepository flightRepository,
             UserRepository userRepository,
             BookingProperties bookingProperties,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            OutboxRepository outbox) {
         super(bookingRepository, bookingMapper);
         this.flightRepository = flightRepository;
         this.userRepository = userRepository;
         this.bookingProperties = bookingProperties;
         this.bookingRepository = bookingRepository;
         this.entityManager = entityManager;
+        this.outbox = outbox;
     }
 
     @Transactional
@@ -65,7 +71,15 @@ public class BookingService extends BaseService<Booking, BookingResponse, Bookin
 
         Booking booking = mapper.toEntity(request, user, flight);
 
-        return mapper.toResponse(repository.saveAndFlush(booking));
+        Booking saved = repository.saveAndFlush(booking);
+        outbox.enqueue(
+                new BookingPurchased(
+                        UUID.randomUUID(),
+                        saved.getId(),
+                        flight.getId(),
+                        user.getEmail(),
+                        saved.getBookedAt()));
+        return mapper.toResponse(saved);
     }
 
     @Transactional

@@ -5,6 +5,9 @@ services:
   redis:
     ports: !reset []
 
+  kafka:
+    ports: !reset []
+
   app:
     ports: !reset []
 
