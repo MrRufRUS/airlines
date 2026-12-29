@@ -61,7 +61,7 @@ PostgreSQL хранит данные и генерирует идентифик�
 
 Для запуска приложения в контейнерах нужен Docker с Compose. Для локального запуска и тестов нужен JDK 25. На Windows с Docker в WSL выполняйте команды Docker и Gradle из терминала того же дистрибутива WSL.
 
-### Приложение, PostgreSQL, Redis и Kafka через Compose
+### Запуск через Nginx и Docker Compose
 
 Создайте в корне проекта локальный файл `.env`.
 
@@ -73,19 +73,24 @@ JWT_SECRET=замените_случайным_секретом
 
 Сгенерируйте секрет JWT командой `openssl rand -hex 32` и подставьте вывод в `JWT_SECRET`. Файл `.env` исключён из Git и контекста сборки Docker. Для входа используйте email и пароль зарегистрированного пользователя.
 
+Добавьте `127.0.0.1 airlines.local` в `/etc/hosts` той системы, где запускаете клиент. В Windows используйте `C:\Windows\System32\drivers\etc\hosts` с правами администратора. В WSL проверьте запись через `getent hosts airlines.local`. Если порт 80 занят, задайте `NGINX_HTTP_PORT=8081` в `.env`. Порт HTTPS остаётся 443.
+
+Скрипт создаёт самоподписанный сертификат для `airlines.local` в `nginx/certs/`. Каталог исключён из Git и контекста сборки. В примерах curl доверяет только указанному сертификату. Для браузера потребуется доверие к этому сертификату в системе, где работает браузер.
+
 ```bash
-docker compose up --build -d
+bash nginx/generate-cert.sh
+docker compose up --build -d --wait
 docker compose ps
-curl -fsS http://127.0.0.1:8080/actuator/health
+curl --cacert nginx/certs/airlines.crt -fsS https://airlines.local/actuator/health
 ```
 
-Compose дожидается готовности PostgreSQL, Redis и Kafka и запускает приложение с профилем `prod`. В сети Compose используются `postgres:5432`, `redis:6379` и `kafka:19092`. С хоста доступны PostgreSQL на порту `DB_PORT`, Redis на `6379` и Kafka на `localhost:9092`. Один брокер Apache Kafka 4.1.0 работает в режиме KRaft и хранит данные в томе `kafkadata`.
+Compose запускает PostgreSQL, Redis и Kafka, затем три копии приложения с профилем `prod`. Nginx ждёт готовности всех трёх. Только Nginx публикует порты на хосте. Внутри сети используются `postgres:5432`, `redis:6379` и `kafka:19092`. Apache Kafka 4.1.0 работает в режиме KRaft и хранит данные в томе `kafkadata`.
 
-[Swagger UI](http://127.0.0.1:8080/docs) открывается без авторизации. Для защищённых запросов нажмите **Authorize** и введите JWT, полученный при входе. Actuator публикует `health`, `info` и `metrics`. При доступных PostgreSQL и Redis `/actuator/health` показывает `UP`. Для `info` и `metrics` используйте заголовок `Authorization: Bearer <JWT>`.
+[Swagger UI](https://airlines.local/docs) открывается без авторизации. Для защищённых запросов нажмите **Authorize** и введите JWT, полученный при входе. Actuator публикует `health`, `info` и `metrics`. При доступных PostgreSQL и Redis `/actuator/health` показывает `UP`. Для `info` и `metrics` используйте заголовок `Authorization: Bearer <JWT>`.
 
 ### Локальный запуск с профилем dev
 
-Запустите зависимости через `docker compose up -d --wait postgres redis kafka`. Если уже запущен контейнер приложения, сначала выполните `docker compose stop app`, чтобы освободить порт 8080. В IntelliJ IDEA укажите `dev` в поле **Active profiles** и корень проекта как рабочую директорию. Из Linux, macOS или WSL запустите приложение так:
+Для запуска из IDE остановите кластер командой `docker compose down`, затем откройте локальные порты зависимостей через `docker compose -f compose.yaml -f compose.dev.yaml up -d --wait postgres redis kafka`. Укажите `dev` в поле **Active profiles** и корень проекта как рабочую директорию IntelliJ IDEA. Приложение доступно по `http://localhost:8080`. Для локального запуска в WSL выполните команду ниже.
 
 ```bash
 SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun
@@ -98,7 +103,7 @@ $env:SPRING_PROFILES_ACTIVE = 'dev'
 .\gradlew.bat bootRun
 ```
 
-Профиль `dev` подключается к `localhost:5433` и `localhost:6379` по умолчанию, включает SQL-логирование и использует учебный JWT-секрет. В `prod` параметры подключения и JWT-секрет приходят из окружения, а бронирование закрывается за 30 минут до вылета. JWT действует один час в обоих профилях.
+Профиль `dev` подключается к `localhost:5433` для PostgreSQL, `localhost:6379` для Redis и `localhost:9092` для Kafka по умолчанию, включает SQL-логирование и использует учебный JWT-секрет. В `prod` параметры подключения и JWT-секрет приходят из окружения, а бронирование закрывается за 30 минут до вылета. JWT действует один час в обоих профилях.
 
 ### Тесты и сборка
 
@@ -118,13 +123,13 @@ GitHub Actions запускает полную сборку с JDK 25 на Linux
 Получить список рейсов:
 
 ```http
-GET http://localhost:8080/api/v1/flights?page=0&size=10&sort=departureTime,asc
+GET https://airlines.local/api/v1/flights?page=0&size=10&sort=departureTime,asc
 ```
 
 Получить рейс по идентификатору:
 
 ```http
-GET http://localhost:8080/api/v1/flights/1
+GET https://airlines.local/api/v1/flights/1
 ```
 
 Flyway заполняет пустую базу один раз. После перезапуска приложения данные сохраняются в томе `pgdata`.
@@ -171,25 +176,25 @@ flowchart LR
 Выполните команды в Bash из корня проекта после запуска Compose. Нужны `curl` и `jq`. Функция создаёт нового пассажира и получает JWT. Для проверки создаётся отдельный рейс с вылетом через семь дней.
 
 ```bash
-BASE=http://127.0.0.1:8080/api/v1
+BASE=https://airlines.local/api/v1
 login_demo() {
   local email="$1" password='Lab6DemoPassword123!'
-  curl -fsS "$BASE/auth/register" -H 'Content-Type: application/json' \
+  curl --cacert nginx/certs/airlines.crt -fsS "$BASE/auth/register" -H 'Content-Type: application/json' \
     -d "{\"fullName\":\"TEST PASSENGER\",\"email\":\"$email\",\"password\":\"$password\"}" >/dev/null || return 1
-  curl -fsS "$BASE/auth/login" -H 'Content-Type: application/json' \
+  curl --cacert nginx/certs/airlines.crt -fsS "$BASE/auth/login" -H 'Content-Type: application/json' \
     -d "{\"email\":\"$email\",\"password\":\"$password\"}" | jq -er '.accessToken'
 }
 TOKEN=$(login_demo "lab6-$(date +%s)@example.com")
-FLIGHT=$(curl -fsS "$BASE/flights" -H "Authorization: Bearer $TOKEN" \
+FLIGHT=$(curl --cacert nginx/certs/airlines.crt -fsS "$BASE/flights" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{\"flightNumber\":\"LAB6\",\"departureICAO\":\"UUEE\",\"arrivalICAO\":\"ULLI\",\"departureTime\":\"$(date -u -d '+7 days' +%FT%TZ)\",\"arrivalTime\":\"$(date -u -d '+7 days +2 hours' +%FT%TZ)\",\"capacity\":10}" | jq -er '.id')
 buy() {
-  curl -i "$BASE/me/bookings" -H "Authorization: Bearer $1" \
+  curl --cacert nginx/certs/airlines.crt -i "$BASE/me/bookings" -H "Authorization: Bearer $1" \
     -H "Idempotency-Key: $2" -H 'Content-Type: application/json' \
     -d "{\"flightId\":$FLIGHT,\"seatNumber\":\"$3\",\"serviceClass\":\"ECONOMY\",\"price\":15000}"
 }
 notifications() {
-  curl -fsS "$BASE/me/notifications" -H "Authorization: Bearer $1" | jq
+  curl --cacert nginx/certs/airlines.crt -fsS "$BASE/me/notifications" -H "Authorization: Bearer $1" | jq
 }
 KEY=$(cat /proc/sys/kernel/random/uuid)
 buy "$TOKEN" "$KEY" 1A
@@ -218,11 +223,11 @@ docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \
 Включите имитацию ошибки только на время проверки. Для адресов с окончанием `@fail.test` обработчик выполнит первую попытку и два повтора с интервалом в секунду. После третьего сбоя событие попадёт в ту же партицию `booking-events.DLT`. Покупка останется в базе.
 
 ```bash
-APP_NOTIFICATIONS_SIMULATE_FAILURE=true docker compose up -d --force-recreate app
+APP_NOTIFICATIONS_SIMULATE_FAILURE=true docker compose up -d --wait --force-recreate app1 app2 app3
 # Дождитесь готовности приложения через /actuator/health.
 FAIL_TOKEN=$(login_demo "lab6-$(date +%s)@fail.test")
 buy "$FAIL_TOKEN" "$(cat /proc/sys/kernel/random/uuid)" 2A
-docker compose logs -f app | grep 'Simulated notification failure'
+docker compose logs -f app1 app2 app3 | grep 'Simulated notification failure'
 ```
 
 Сверьте три строки с одинаковым `eventId`, остановите просмотр логов и прочитайте DLT. После проверки отключите имитацию.
@@ -232,7 +237,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 --topic booking-events.DLT --from-beginning \
   --property print.key=true --property print.partition=true
 # Ctrl+C
-APP_NOTIFICATIONS_SIMULATE_FAILURE=false docker compose up -d --force-recreate app
+APP_NOTIFICATIONS_SIMULATE_FAILURE=false docker compose up -d --wait --force-recreate app1 app2 app3
 ```
 
 ### Проверка Transactional Outbox при остановке Kafka
@@ -244,7 +249,7 @@ docker compose stop kafka
 buy "$TOKEN" "$(cat /proc/sys/kernel/random/uuid)" 3A
 docker compose exec postgres psql -U app -d app -c \
   "SELECT booking_id, event_id, sent_at FROM outbox WHERE flight_id = $FLIGHT ORDER BY id"
-docker compose logs app | grep 'Failed to publish event'
+docker compose logs app1 app2 app3 | grep 'Failed to publish event'
 docker compose start kafka
 notifications "$TOKEN"
 ```
@@ -252,19 +257,90 @@ notifications "$TOKEN"
 Отправка может занять несколько секунд после восстановления брокера. Повторите SQL-запрос и GET, чтобы увидеть заполненный `sent_at` и новое уведомление. Прямая отправка после коммита без outbox при сбое брокера оставила бы покупку без уведомления. Здесь событие сохраняется в PostgreSQL до подтверждения доставки.
 
 
+## ЛР7 — балансировка нагрузки и HTTPS
+
+```mermaid
+flowchart LR
+    Client[airlines.local] -->|HTTP 80| Redirect[308 HTTPS]
+    Redirect -->|HTTPS 443| N[Nginx]
+    Client -->|HTTPS 443| N
+    N -->|HTTP 8080| A[app1]
+    N -->|HTTP 8080| B[app2]
+    N -->|HTTP 8080| C[app3]
+    A & B & C --> DB[(PostgreSQL)]
+    A & B & C --> R[(Redis)]
+    A & B & C --> K[Kafka]
+```
+
+Nginx использует round robin. При последовательных запросах удобно видеть чередование экземпляров в `X-Upstream`. Заголовок показывает адрес upstream, а при повторной попытке может содержать несколько адресов. Последний адрес соответствует ответившей копии. Docker DNS обновляет адреса после пересоздания контейнеров.
+
+При ошибке подключения, тайм-ауте, `502` или `503` Nginx может выбрать следующую копию. Подключение ограничено одной секундой. После трёх ошибок за 10 секунд адрес временно исключается на 10 секунд. Nginx сохраняет стандартное поведение для POST и не повторяет уже отправленный запрос на другой копии.
+
+Один JWT-секрет позволяет каждой копии проверять токены остальных. Брони, ключи идемпотентности и outbox хранятся в PostgreSQL, кэш и лимиты запросов в Redis. HTTP-сессий нет. Nginx передаёт `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, `X-Forwarded-For` и `X-Real-IP`. Spring обрабатывает их через `server.forward-headers-strategy=framework`. При создании ресурса `Location` строится из внешнего URL.
+
+### Проверка кластера
+
+В WSL из корня проекта выполните команды ниже. Скрипту нужны Bash, curl, jq и Docker Compose. Он создаёт отдельного пассажира, рейс и бронь, проверяет уведомление, останавливает `app2` и запускает его снова.
+
+```bash
+docker compose exec nginx nginx -t
+bash nginx/check.sh
+```
+
+Результаты проверки в WSL. Порт 80 был занят Apache, поэтому для HTTP использовался `NGINX_HTTP_PORT=8081`. Запрос `http://airlines.local:8081/api/v1/flights?page=0` вернул `308` с переходом на `https://airlines.local/api/v1/flights?page=0`. Сертификат проверен через `curl --cacert`.
+
+| Проверка | Результат |
+|---|---|
+| 9 GET /api/v1/flights | 9 ответов 200, по 3 от каждой копии |
+| 9 GET /api/v1/me/bookings с одним JWT | 9 ответов 200, по 3 от каждой копии |
+| POST /api/v1/flights | 201, Location `https://airlines.local/api/v1/flights/8` |
+| POST /api/v1/me/bookings | 201, Location `https://airlines.local/api/v1/me/bookings/12`, одно уведомление |
+| 9 GET /api/v1/flights после остановки app2 | 9 ответов 200, app1 ответил 4 раза, app3 — 5 |
+| Перезапуск app2 | Контейнер вернулся в состояние healthy |
+
+В группе `notifications` три потребителя. Каждый экземпляр читает одну партицию `booking-events`. При остановке копии Kafka перераспределяет партиции между оставшимися потребителями. После возврата `app2` команда `kafka-consumer-groups.sh --describe --group notifications` показала следующее распределение.
+
+| Партиция | Копия | HOST | CURRENT-OFFSET | LOG-END-OFFSET | LAG |
+|---|---|---|---:|---:|---:|
+| 0 | app2 | 172.26.0.5 | 2 | 2 | 0 |
+| 1 | app1 | 172.26.0.6 | — | 0 | — |
+| 2 | app3 | 172.26.0.7 | — | 0 | — |
+
+Прочерки обозначают отсутствие сохранённого смещения в пустой партиции. IP и распределение могут измениться после перезапуска.
+
+### DNS
+
+В WSL запросы к DNS для `github.com` дали следующие ответы. TTL указан в секундах на момент запроса. Для кэшированных записей это оставшееся время хранения.
+
+```bash
+dig github.com A +noall +answer
+dig github.com NS +noall +answer
+dig github.com MX +noall +answer
+dig www.github.com A +noall +answer
+```
+
+| Имя | Тип | Значение | TTL | Назначение |
+|---|---|---|---:|---|
+| github.com | A | 140.82.121.3 | 3 | IPv4-адрес |
+| github.com | NS | dns1–dns4.p08.nsone.net, ns-1707.awsdns-21.co.uk, ns-1283.awsdns-32.org, ns-421.awsdns-52.com, ns-520.awsdns-01.net | 44287 | Восемь авторитетных DNS-серверов зоны |
+| github.com | MX | 0 github-com.mail.protection.outlook.com | 270 | Почтовый сервер с приоритетом 0 |
+| www.github.com | CNAME | github.com | 2091 | Псевдоним, для которого затем разрешается A-запись |
+
+`getent hosts airlines.local` вернул `127.0.0.1`. Системный резолвер curl учитывает локальный файл hosts, поэтому запрос попадает в Nginx. `nslookup airlines.local` обращается к DNS-серверу напрямую и вернул `NXDOMAIN` для локального имени.
+
 ## REST API
 
 Приложение предоставляет REST API для управления пользователями, рейсами и бронированиями авиабилетов. Обмен данными между клиентом и сервером осуществляется в формате JSON.
 
-Базовый URL: `http://localhost:8080/api/v1`
+Базовый URL: `https://airlines.local/api/v1`
 
 ### Документация API
 
 Документация API автоматически генерируется с помощью Springdoc OpenAPI.
 
-- [Swagger UI](http://localhost:8080/docs)
-- [OpenAPI JSON](http://localhost:8080/v3/api-docs)
-- [OpenAPI YAML](http://localhost:8080/v3/api-docs.yaml)
+- [Swagger UI](https://airlines.local/docs)
+- [OpenAPI JSON](https://airlines.local/v3/api-docs)
+- [OpenAPI YAML](https://airlines.local/v3/api-docs.yaml)
 
 ### Аутентификация и авторизация
 
@@ -273,8 +349,8 @@ notifications "$TOKEN"
 Для примеров ниже используйте `curl` и `jq`. Зарегистрируйте тестового пассажира.
 
 ```bash
-BASE=http://127.0.0.1:8080/api/v1
-curl -i -X POST "$BASE/auth/register" \
+BASE=https://airlines.local/api/v1
+curl --cacert nginx/certs/airlines.crt -i -X POST "$BASE/auth/register" \
   -H 'Content-Type: application/json' \
   -d '{"fullName":"TEST PASSENGER","email":"lab5@example.com","password":"Lab5TestPassword123!"}'
 ```
@@ -282,13 +358,13 @@ curl -i -X POST "$BASE/auth/register" \
 Успешная регистрация возвращает `201 Created`, повторная регистрация этого email — `409 Conflict`. Получите токен через вход.
 
 ```bash
-TOKEN=$(curl -fsS -X POST "$BASE/auth/login" \
+TOKEN=$(curl --cacert nginx/certs/airlines.crt -fsS -X POST "$BASE/auth/login" \
   -H 'Content-Type: application/json' \
   -d '{"email":"lab5@example.com","password":"Lab5TestPassword123!"}' | jq -r '.accessToken')
 
-curl -i "$BASE/flights"
-curl -i "$BASE/me/bookings"
-curl -i -H "Authorization: Bearer $TOKEN" "$BASE/me/bookings"
+curl --cacert nginx/certs/airlines.crt -i "$BASE/flights"
+curl --cacert nginx/certs/airlines.crt -i "$BASE/me/bookings"
+curl --cacert nginx/certs/airlines.crt -i -H "Authorization: Bearer $TOKEN" "$BASE/me/bookings"
 ```
 
 Ожидаемые статусы — `200`, `401`, `200` соответственно. С неверным паролем `POST /auth/login` возвращает `401 ProblemDetail`.
@@ -320,11 +396,11 @@ docker compose exec postgres psql -U app -d app \
 
 `GET /api/v1/flights/{id}` кэширует DTO `FlightResponse` в Redis под ключом `flights::<id>`. Формат значения — JSON, TTL — 10 минут. Изменение и удаление рейса сбрасывают ключ после успешной операции. Списки и персональные бронирования не кэшируются.
 
-Для проверки первого и повторного чтения запустите приложение с профилем `dev` и включённым SQL-логированием. Выполните:
+Для проверки первого и повторного чтения выполните запросы через Nginx. Кэш общий для всех копий.
 
 ```bash
-curl -fsS "$BASE/flights/1"
-curl -fsS "$BASE/flights/1"
+curl --cacert nginx/certs/airlines.crt -fsS "$BASE/flights/1"
+curl --cacert nginx/certs/airlines.crt -fsS "$BASE/flights/1"
 docker compose exec redis redis-cli --raw get flights::1
 docker compose exec redis redis-cli ttl flights::1
 ```
@@ -503,7 +579,7 @@ docker compose exec redis redis-cli ttl flights::1
 
 ```http
 HTTP/1.1 201 Created
-Location: /api/v1/users/1
+Location: https://airlines.local/api/v1/users/1
 Content-Type: application/json
 ```
 
